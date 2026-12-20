@@ -39,7 +39,7 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; clearTimeout(t
 const mineSet = () => new Set(state.myServices);
 const onMine = m => (m.services || []).some(s => mineSet().has(s));
 const langName = code => {
-  if (!code || code === "xx") return "";
+  if (!code || code === "xx" || code === "en") return "";
   if (code === "cn") return "Cantonese";
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code.toUpperCase(); } catch (e) { return code.toUpperCase(); }
 };
