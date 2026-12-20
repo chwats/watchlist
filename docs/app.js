@@ -350,7 +350,7 @@ function dcard(it) {
         : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { ratingOpen = key; renderDisc(); } }, "Mark watched"));
   }
   actions.append(h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
-  return h("article", { class: "card" },
+  return h("article", { class: "card" + (watched ? " seen" : "") },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), h("div", { class: "meta", text: year })),

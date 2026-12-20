@@ -150,3 +150,6 @@ h1.sec,h2.sec{font:700 1.2rem/1.3 var(--display);margin:0}
 .rs{display:inline-flex;gap:4px;align-items:baseline;font-variant-numeric:tabular-nums}
 .rs small{color:var(--muted);font-size:.74rem;font-weight:600}
 .rs b{font-size:.92rem}
+
+.card.seen{opacity:.55;transition:opacity .15s}
+.card.seen:hover,.card.seen:focus-within{opacity:1}
