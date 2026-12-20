@@ -57,7 +57,9 @@ function providersFrom(d) {
   return { services: [...new Set(names)], rentBuy: !!((r.rent && r.rent.length) || (r.buy && r.buy.length)) };
 }
 async function tmdbDetails(id) {
-  const d = await tmdb("/movie/" + id, { append_to_response: "credits,watch/providers" });
+  return mapDetails(await tmdb("/movie/" + id, { append_to_response: "credits,watch/providers" }));
+}
+function mapDetails(d) {
   const directors = (d.credits && d.credits.crew || []).filter(c => c.job === "Director").map(c => c.name);
   return Object.assign({
     tmdbId: d.id, title: d.title || "", year: parseInt((d.release_date || "").slice(0, 4), 10) || 0, director: directors.join(", "),
@@ -146,8 +148,9 @@ function build() {
   el.mine = h("input", { type: "checkbox", id: "mine", checked: prefs.onlyMine, onchange: e => { prefs.onlyMine = e.target.checked; savePrefs(); renderList(); } });
   el.list = h("div", { class: "grid" });
   el.nav = h("div", { class: "tabs", role: "group", "aria-label": "View", style: "align-self:flex-start" },
-    [["list", "My list"], ["disc", "Discover"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => setView(k) }, l)));
+    [["list", "My list"], ["disc", "Discover"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); setView(k); } }, l)));
   el.disc = discoverView();
+  el.detail = h("div", { class: "stack", hidden: true });
   const user = auth.currentUser;
   app.append(h("div", { class: "wrap" },
     h("header", { class: "top" }, h("div", {}, h("h1", { text: "Movie watchlist" }), el.sub),
@@ -159,15 +162,15 @@ function build() {
     h("div", { class: "stack", id: "v-list" }, el.stats,
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
-    el.disc,
+    el.disc, el.detail,
     h("p", { class: "foot", text: "Availability can be out of date or wrong. Confirm on JustWatch before you plan a night around it." }),
     h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
       h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ".")));
-  update(); setView(prefs.view === "disc" ? "disc" : "list");
+  update(); route();
 }
 const queue = () => state.movies.filter(m => !m.watched);
 const seen = () => state.movies.filter(m => m.watched);
-function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); if (prefs.view === "disc") renderDisc(); }
+function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); if (prefs.view === "disc") renderDisc(); if (detailRef && !el.detail.hidden && (detailData || !detailRef.tmdbId)) renderDetail(); }
 const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd", { text: v }));
 function renderStats() {
   const q = queue(), mins = q.reduce((a, m) => a + (m.runtime || 0), 0), yr = String(new Date().getFullYear());
@@ -232,7 +235,7 @@ function card(m) {
       else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
   return h("article", { class: "card" + (m.next && !m.watched ? " next" : "") }, poster(m),
     h("div", { class: "info" },
-      h("div", {}, m.next && !m.watched ? h("span", { class: "pill", text: "Up next" }) : null, h("h3", { text: m.title }), h("div", { class: "meta", text: meta })),
+      h("div", {}, m.next && !m.watched ? h("span", { class: "pill", text: "Up next" }) : null, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("span", { class: "chip", text: g }))) : null,
       m.synopsis ? h("p", { class: "syn", text: m.synopsis }) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
@@ -249,8 +252,8 @@ function renderList() {
 const disc = { genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
   f: { genre: "", from: "", to: "", svc: "", sort: "popularity.desc" } };
 function setView(v) {
-  prefs.view = v; savePrefs();
-  $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc";
+  if (v !== "detail") { prefs.view = v; savePrefs(); detailRef = null; detailData = null; }
+  $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail";
   el.nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
   if (v === "disc" && !disc.started) startDisc(); else if (v === "disc") { loadGenres(); renderDisc(); }
 }
@@ -319,7 +322,7 @@ function dcard(it) {
   return h("article", { class: "card" },
     it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year }),
     h("div", { class: "info" },
-      h("div", {}, h("h3", { text: it.title }), h("div", { class: "meta" }, year, it.vote_count ? " · " : "", it.vote_count ? h("span", { class: "rate", text: "★ " + it.vote_average.toFixed(1) }) : null)),
+      h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), h("div", { class: "meta" }, year, it.vote_count ? " · " : "", it.vote_count ? h("span", { class: "rate", text: "★ " + it.vote_average.toFixed(1) }) : null)),
       it.overview ? h("p", { class: "syn", text: it.overview }) : null,
       h("div", { class: "actions" },
         h("button", { class: "btn small" + (inList ? "" : " primary"), type: "button", disabled: inList || isBusy, onclick: () => addFromDiscover(it) }, inList ? "On your list" : isBusy ? "Adding…" : "Add to watchlist"),
@@ -342,6 +345,125 @@ async function addFromDiscover(it) {
     toast("Added " + r.title + (r.services.length ? ". On " + r.services.join(", ") + "." : "."));
   } catch (e) { toast("Couldn't add that film. Try again."); }
   finally { busy.delete("d" + it.id); renderDisc(); }
+}
+
+/* ---------- movie page (#m/<tmdb id> or #l/<list id> for films without a TMDB match) ---------- */
+let detailRef = null, detailData = null, detailToken = 0, inAppNav = false;
+const detailCache = new Map();
+const findLocal = r => r && (r.localId ? state.movies.find(x => x.id === r.localId) : state.movies.find(x => x.tmdbId === r.tmdbId));
+function route() {
+  if (!el.list) return;
+  const m = /^#m\/(\d+)$/.exec(location.hash), l = /^#l\/([\w-]+)$/.exec(location.hash);
+  if (m) showDetail({ tmdbId: Number(m[1]) }); else if (l) showDetail({ localId: l[1] });
+  else setView(prefs.view === "disc" ? "disc" : "list");
+}
+window.addEventListener("hashchange", () => { inAppNav = true; route(); });
+function goBack() {
+  if (inAppNav) history.back();
+  else { history.replaceState(null, "", location.pathname + location.search); route(); }
+}
+async function showDetail(ref) {
+  setView("detail"); window.scrollTo(0, 0);
+  detailRef = ref; detailData = null; const t = ++detailToken;
+  if (!ref.tmdbId) { renderDetail(); return; }
+  el.detail.replaceChildren(backBtn(), h("p", { class: "msg", text: "Loading…" }));
+  try {
+    let d = detailCache.get(ref.tmdbId);
+    if (!d) { d = await tmdb("/movie/" + ref.tmdbId, { append_to_response: "credits,videos,watch/providers,release_dates,similar", language: "en-US" }); detailCache.set(ref.tmdbId, d); }
+    if (t !== detailToken) return;
+    detailData = d; renderDetail();
+  } catch (e) {
+    if (t !== detailToken) return;
+    el.detail.replaceChildren(backBtn(), h("p", { class: "msg", text: "Couldn't load this film. Check your connection and try again." }));
+  }
+}
+const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
+const backBtn = () => h("button", { class: "btn small", type: "button", style: "align-self:flex-start", onclick: goBack }, "← Back");
+function certification(d) {
+  const r = (d.release_dates && d.release_dates.results || []).find(x => x.iso_3166_1 === state.region);
+  const c = r && (r.release_dates || []).find(x => x.certification);
+  return c ? c.certification : "";
+}
+function provGroup(label, list) {
+  if (!list || !list.length) return null;
+  return h("div", { class: "avail" }, h("span", { class: "lab", text: label }),
+    h("div", { class: "chips" }, [...new Set(list.map(p => canon(p.provider_name)))].map(n => h("span", { class: "chip" + (mineSet().has(n) ? " mine" : "") }, (mineSet().has(n) ? "✓ " : "") + n))));
+}
+function renderDetail() {
+  const d = detailData, local = findLocal(detailRef), box = el.detail;
+  if (!d) { // a film without a TMDB match: show what is saved
+    if (!local) { fill(box, backBtn(), h("p", { class: "msg", text: "That film isn't on your list any more." })); return; }
+    const find = h("button", { class: "btn", type: "button", onclick: async () => {
+      find.disabled = true; find.textContent = "Searching…";
+      try {
+        const s = await tmdb("/search/movie", { query: local.title, year: local.year || "" });
+        if (!s.results || !s.results.length) throw new Error("none");
+        await patchMovie(local.id, { tmdbId: s.results[0].id }); history.replaceState(null, "", "#m/" + s.results[0].id); route();
+      } catch (e) { toast("Couldn't find a match on TMDB."); find.disabled = false; find.textContent = "Find more details"; }
+    } }, "Find more details");
+    fill(box, backBtn(), h("h1", { text: local.title }),
+      h("div", { class: "meta", text: [local.year || null, fmtRun(local.runtime) || null, local.director || null].filter(Boolean).join(" · ") }),
+      local.synopsis ? h("p", { text: local.synopsis }) : null, local.notes ? h("p", { class: "note", text: local.notes }) : null,
+      TMDB_API_KEY ? find : null);
+    return;
+  }
+  const year = (d.release_date || "").slice(0, 4), cert = certification(d);
+  const crew = (d.credits && d.credits.crew) || [], cast = ((d.credits && d.credits.cast) || []).slice(0, 12);
+  const names = jobs => [...new Set(crew.filter(c => jobs.includes(c.job)).map(c => c.name))].slice(0, 3).join(", ");
+  const dir = names(["Director"]), writers = names(["Screenplay", "Writer", "Story"]);
+  const trailer = ((d.videos && d.videos.results) || []).find(v => v.site === "YouTube" && v.type === "Trailer" && /^[\w-]{6,20}$/.test(v.key));
+  const pr = ((d["watch/providers"] && d["watch/providers"].results) || {})[state.region] || {};
+  const money = n => n > 0 ? "$" + n.toLocaleString() : "";
+  const facts = [["Original title", d.original_title && d.original_title !== d.title ? d.original_title : ""], ["Release date", fmtDate(d.release_date)],
+    ["Language", (d.spoken_languages || []).map(l => l.english_name).join(", ")], ["Countries", (d.production_countries || []).map(c => c.name).join(", ")],
+    ["Budget", money(d.budget)], ["Box office", money(d.revenue)]].filter(x => x[1]);
+  const acts = h("div", { class: "actions" });
+  if (!local) {
+    const isBusy = busy.has("d" + d.id);
+    acts.append(h("button", { class: "btn primary", type: "button", disabled: isBusy, onclick: async () => {
+      busy.add("d" + d.id); renderDetail();
+      const r = mapDetails(d), id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      await patchMovie(id, Object.assign(r, { checked: today(), notes: "", next: false, watched: "", rating: 0, added: Date.now() }));
+      busy.delete("d" + d.id); toast("Added " + r.title);
+    } }, isBusy ? "Adding…" : "Add to watchlist"));
+  } else {
+    acts.append(h("span", { class: "pill", text: "On your list" }));
+    if (!local.watched) acts.append(
+      ratingOpen === local.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(local), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(local.id, { watched: today() }); update(); } }, "Skip rating"))
+        : h("button", { class: "btn primary", type: "button", onclick: () => { ratingOpen = local.id; update(); } }, "Mark watched"),
+      h("button", { class: "btn", type: "button", onclick: () => patchMovie(local.id, { next: !local.next }) }, local.next ? "Remove from up next" : "Up next"));
+    else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), stars(local)),
+      h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Back to queue"));
+    acts.append(h("button", { class: "btn", type: "button", onclick: () => openEditor(local) }, "Edit my notes"));
+  }
+  if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "Watch trailer"));
+  acts.append(h("a", { class: "btn", href: jwUrl(d.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
+  const similar = ((d.similar && d.similar.results) || []).filter(x => x.poster_path).slice(0, 8);
+  fill(box, backBtn(),
+    d.backdrop_path ? h("img", { class: "dbanner", src: IMG + "w780" + d.backdrop_path, alt: "" }) : null,
+    h("div", { class: "dhead" }, d.poster_path ? h("img", { class: "poster-img", src: IMG + "w342" + d.poster_path, alt: "" }) : poster({ title: d.title, year }),
+      h("div", { class: "info" },
+        h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
+        h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null].filter(Boolean).join(" · ") }),
+        d.vote_count ? h("div", {}, h("span", { class: "rate", text: "★ " + d.vote_average.toFixed(1) }), h("span", { class: "meta", text: " / 10 · " + d.vote_count.toLocaleString() + " votes on TMDB" })) : null,
+        (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("span", { class: "chip", text: g.name }))) : null,
+        d.overview ? h("p", { text: d.overview }) : null,
+        dir ? h("p", { class: "meta" }, "Directed by ", h("b", { text: dir })) : null,
+        writers ? h("p", { class: "meta" }, "Written by ", h("b", { text: writers })) : null,
+        local && local.notes ? h("p", { class: "note", text: "Your note: " + local.notes }) : null,
+        acts)),
+    h("section", { class: "stack" }, h("h2", { class: "sec", text: "Where to watch in " + ((REGIONS.find(r => r[0] === state.region) || [])[1] || state.region) }),
+      provGroup("Stream", pr.flatrate), provGroup("Free", [...(pr.free || []), ...(pr.ads || [])]), provGroup("Rent", pr.rent), provGroup("Buy", pr.buy),
+      !(pr.flatrate || pr.free || pr.ads || pr.rent || pr.buy) ? h("p", { class: "msg", text: "No streaming, rental or purchase options listed for this country." }) : null,
+      h("p", { class: "attr" }, "Availability data from JustWatch via TMDB. It can be out of date.")),
+    cast.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Cast" }),
+      h("div", { class: "cast" }, cast.map(c => h("div", { class: "castcard" },
+        c.profile_path ? h("img", { src: IMG + "w185" + c.profile_path, alt: "", loading: "lazy" }) : h("span", { class: "nopic" }),
+        h("b", { text: c.name }), h("small", { text: c.character || "" }))))) : null,
+    facts.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Details" }),
+      h("dl", { class: "facts" }, facts.map(([k, v]) => h("div", {}, h("dt", { text: k }), h("dd", { text: v }))))) : null,
+    similar.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Similar films" }),
+      h("div", { class: "mini" }, similar.map(x => h("a", { href: "#m/" + x.id, class: "minicard" }, h("img", { src: IMG + "w185" + x.poster_path, alt: "", loading: "lazy" }), h("span", { text: x.title }))))) : null);
 }
 
 /* ---------- add / edit ---------- */
