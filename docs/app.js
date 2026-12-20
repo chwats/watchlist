@@ -384,9 +384,25 @@ function discoverView() {
       sel("d-sort", "Sort by", [["popularity.desc", "Most popular"], ["vote_average.desc", "Highest rated"], ["primary_release_date.desc", "Newest"]], "sort")),
     h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
 }
+/* year · age rating · runtime for a Discover card; the last two need one extra TMDB lookup, done lazily and remembered for 30 days */
+function lazyMeta(id, year, node) {
+  node.textContent = year || "";
+  const key = "wl-m-" + id + "-" + state.region;
+  const show = c => { node.textContent = [year || null, c.cert || null, fmtRun(c.runtime) || null].filter(Boolean).join(" · "); };
+  try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c && Date.now() - c.t < 30 * 864e5) { show(c); return; } } catch (e) {}
+  const load = async () => {
+    const d = await enqueue(() => tmdb("/movie/" + id, { append_to_response: "release_dates" })); if (!d) return;
+    const v = { t: Date.now(), cert: certification(d), runtime: d.runtime || 0 };
+    try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {}
+    show(v);
+  };
+  if (io) { node._load = load; io.observe(node); } else load();
+}
 function dcard(it) {
   const local = state.movies.find(m => m.tmdbId === it.id), inList = !!local, watched = !!(local && local.watched);
   const isBusy = busy.has("d" + it.id), key = "t" + it.id, year = (it.release_date || "").slice(0, 4);
+  const metaEl = h("div", { class: "meta" }); lazyMeta(it.id, year, metaEl);
+  const gnames = (it.genre_ids || []).map(id => (disc.genres || []).find(g => g.id === id)).filter(Boolean).slice(0, 3);
   const actions = h("div", { class: "actions" });
   if (watched) actions.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))),
     h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Unwatch"));
@@ -399,8 +415,9 @@ function dcard(it) {
   return h("article", { class: "card" + (watched ? " seen" : "") },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
-      h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), h("div", { class: "meta", text: year })),
+      h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), metaEl),
       ratingsRow(it.id),
+      gnames.length ? h("div", { class: "chips" }, gnames.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
       it.overview ? h("p", { class: "syn", text: it.overview }) : null,
       actions));
 }
