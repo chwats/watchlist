@@ -109,7 +109,7 @@ function startSync() {
     else if (el.disc && prefs.view === "disc" && disc.f.svc === "__mine" && JSON.stringify(state.myServices) !== prevMine) runDiscover(true);
   }, () => toast("Couldn't load your settings."));
   unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
-    state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", next: false, watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
+    state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
     if (el.list) update();
   }, () => toast("Couldn't load your films. Check the Firestore rules."));
 }
@@ -193,7 +193,7 @@ function visible() {
   if (q) r = r.filter(m => [m.title, m.director || "", (m.genres || []).join(" ")].join(" ").toLowerCase().includes(q));
   if (prefs.onlyMine) r = r.filter(onMine);
   const by = {
-    added: (a, b) => (!!b.next - !!a.next) || ((b.added || 0) - (a.added || 0)),
+    added: (a, b) => (b.added || 0) - (a.added || 0),
     title: (a, b) => a.title.localeCompare(b.title), year: (a, b) => (b.year || 0) - (a.year || 0),
     runtime: (a, b) => (a.runtime || 9999) - (b.runtime || 9999), rating: (a, b) => (b.rating || 0) - (a.rating || 0),
     watched: (a, b) => (b.watched || "").localeCompare(a.watched || "")
@@ -224,17 +224,16 @@ function card(m) {
   if (!m.watched) actions.append(
     ratingOpen === m.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(m), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(m.id, { watched: today() }); update(); } }, "Skip rating"))
       : h("button", { class: "btn small primary", type: "button", onclick: () => { ratingOpen = m.id; update(); } }, "Mark watched"),
-    TMDB_API_KEY ? h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => refreshAvailability(m) }, isBusy ? "Checking…" : m.checked ? "Refresh availability" : "Where to watch") : null,
-    h("button", { class: "btn small", type: "button", "aria-pressed": String(!!m.next), onclick: () => patchMovie(m.id, { next: !m.next }) }, m.next ? "Remove from up next" : "Up next"));
+    TMDB_API_KEY ? h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => refreshAvailability(m) }, isBusy ? "Checking…" : m.checked ? "Refresh availability" : "Where to watch") : null);
   else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
   actions.append(
     h("a", { class: "btn small", href: jwUrl(m.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"),
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
       else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
-  return h("article", { class: "card" + (m.next && !m.watched ? " next" : "") }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
+  return h("article", { class: "card" }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
     h("div", { class: "info" },
-      h("div", {}, m.next && !m.watched ? h("span", { class: "pill", text: "Up next" }) : null, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
+      h("div", {}, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       ratingsRow(m.tmdbId),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
       m.synopsis ? h("p", { class: "syn", text: m.synopsis }) : null,
@@ -256,7 +255,7 @@ function starPicker(cur, onPick) {
 }
 async function createMovie(r, extra) {
   const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await patchMovie(id, Object.assign({}, r, { checked: today(), notes: "", next: false, watched: "", rating: 0, added: Date.now() }, extra));
+  await patchMovie(id, Object.assign({}, r, { checked: today(), notes: "", watched: "", rating: 0, added: Date.now() }, extra));
 }
 const isWatched = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.watched);
 async function markWatchedFromDiscover(it, rating) {
@@ -379,7 +378,7 @@ async function addFromDiscover(it) {
     const r = await tmdbDetails(it.id);
     const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     await patchMovie(id, { title: r.title, year: r.year, director: r.director, runtime: r.runtime, genres: r.genres, synopsis: r.synopsis, posterPath: r.posterPath, tmdbId: r.tmdbId,
-      services: r.services, rentBuy: r.rentBuy, checked: today(), notes: "", next: false, watched: "", rating: 0, added: Date.now() });
+      services: r.services, rentBuy: r.rentBuy, checked: today(), notes: "", watched: "", rating: 0, added: Date.now() });
     toast("Added " + r.title + (r.services.length ? ". On " + r.services.join(", ") + "." : "."));
   } catch (e) { toast("Couldn't add that film. Try again."); }
   finally { busy.delete("d" + it.id); renderDisc(); }
@@ -559,7 +558,7 @@ function renderDetail() {
     acts.append(h("button", { class: "btn primary", type: "button", disabled: isBusy, onclick: async () => {
       busy.add("d" + d.id); renderDetail();
       const r = mapDetails(d), id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      await patchMovie(id, Object.assign(r, { checked: today(), notes: "", next: false, watched: "", rating: 0, added: Date.now() }));
+      await patchMovie(id, Object.assign(r, { checked: today(), notes: "", watched: "", rating: 0, added: Date.now() }));
       busy.delete("d" + d.id); toast("Added " + r.title);
     } }, isBusy ? "Adding…" : "Add to watchlist"),
       ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
@@ -568,8 +567,7 @@ function renderDetail() {
     acts.append(h("span", { class: "pill", text: "On your list" }));
     if (!local.watched) acts.append(
       ratingOpen === local.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(local), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(local.id, { watched: today() }); update(); } }, "Skip rating"))
-        : h("button", { class: "btn primary", type: "button", onclick: () => { ratingOpen = local.id; update(); } }, "Mark watched"),
-      h("button", { class: "btn", type: "button", onclick: () => patchMovie(local.id, { next: !local.next }) }, local.next ? "Remove from up next" : "Up next"));
+        : h("button", { class: "btn primary", type: "button", onclick: () => { ratingOpen = local.id; update(); } }, "Mark watched"));
     else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), stars(local)),
       h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Back to queue"));
   }
@@ -652,7 +650,7 @@ function openEditor(m) {
       genres: f.genres.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 5), synopsis: f.synopsis.value.trim(), notes: f.notes.value.trim(),
       services: SERVICES.filter(s => sel.has(s)), rentBuy: rent.checked, checked: extra.checked || d.checked || "",
       posterPath: extra.posterPath != null ? extra.posterPath : d.posterPath || "", tmdbId: extra.tmdbId || d.tmdbId || 0 };
-    if (!m) Object.assign(out, { next: false, watched: "", rating: 0, added: Date.now() });
+    if (!m) Object.assign(out, { watched: "", rating: 0, added: Date.now() });
     ed.close(); await patchMovie(id, out);
   } },
     h("h2", { text: m ? "Edit movie" : "Add a movie" }),

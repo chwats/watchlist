@@ -65,7 +65,6 @@ textarea{resize:vertical;min-height:72px}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,470px),1fr));gap:14px}
 .card{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
-.card.next{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
 .poster{aspect-ratio:2/3;border-radius:6px;padding:8px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;overflow:hidden;align-self:start}
 .poster b{font:700 .84rem/1.15 var(--display);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .poster span{font-size:.72rem;opacity:.85;font-variant-numeric:tabular-nums}
