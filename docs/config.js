@@ -9,4 +9,4 @@ export const firebaseConfig = {
   appId: "1:853366900722:web:a05f93b17559033ed38d6b"
 };
 
-export const TMDB_API_KEY = "";
+export const TMDB_API_KEY = "2a265f3c6615b15d3a4fa487d4112f71";
