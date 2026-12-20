@@ -12,8 +12,8 @@ const IMG = "https://image.tmdb.org/t/p/";
 const $ = s => document.querySelector(s);
 const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
 let db, auth, uid = null, unsubMovies = null, unsubSettings = null;
-const state = { movies: [], region: "US", myServices: [] };
-let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list", hideWatched: false };
+const state = { movies: [], region: "US", myServices: [], lists: [] };
+let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list", hideWatched: false, list: "" };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("wl-prefs") || "{}")); } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem("wl-prefs", JSON.stringify(prefs)); } catch (e) {} };
 const busy = new Set();
@@ -89,6 +89,7 @@ function startSync() {
     const d = s.exists() ? s.data() : {};
     const prevRegion = state.region, prevMine = JSON.stringify(state.myServices);
     state.region = d.region || "US"; state.myServices = Array.isArray(d.myServices) ? d.myServices : [];
+    state.lists = Array.isArray(d.lists) ? d.lists.filter(l => l && l.id && l.name) : [];
     if (state.region !== prevRegion) autoRan = false;
     got.settings = true; maybeAuto();
     if (el.list) update();
@@ -135,6 +136,7 @@ function build() {
   el.sort.value = prefs.sort;
   el.mine = h("input", { type: "checkbox", id: "mine", checked: prefs.onlyMine, onchange: e => { prefs.onlyMine = e.target.checked; savePrefs(); renderList(); } });
   el.list = h("div", { class: "grid" });
+  el.listBar = h("div", { class: "listbar" });
   el.nav = h("div", { class: "tabs", role: "group", "aria-label": "View", style: "align-self:flex-start" },
     [["list", "My list"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); setView(k); } }, l, k === "new" ? h("span", { class: "n" }) : null)));
   el.disc = discoverView();
@@ -148,7 +150,7 @@ function build() {
         h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out"),
         h("button", { class: "btn primary", type: "button", onclick: () => openEditor(null) }, "Add a movie"))),
     el.nav, svc,
-    h("div", { class: "stack", id: "v-list" }, el.stats,
+    h("div", { class: "stack", id: "v-list" }, el.stats, el.listBar,
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
     el.disc, el.newv, el.detail,
@@ -157,13 +159,15 @@ function build() {
       h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". Critic and audience scores from the OMDb API.")));
   update(); route();
 }
-const queue = () => state.movies.filter(m => !m.watched);
-const seen = () => state.movies.filter(m => m.watched);
-function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); renderNewBadge(); if (prefs.view === "new") renderNew(); if (prefs.view === "disc") renderDisc(); if (detailRef && !el.detail.hidden && (detailData || !detailRef.tmdbId)) renderDetail(); }
+const scoped = () => prefs.list ? state.movies.filter(m => (m.lists || []).includes(prefs.list)) : state.movies;
+const queue = () => scoped().filter(m => !m.watched);
+const seen = () => scoped().filter(m => m.watched);
+function update() { if (!el.list) return; renderListBar(); renderStats(); renderServices(); renderTabs(); renderList(); renderNewBadge(); if (prefs.view === "new") renderNew(); if (prefs.view === "disc") renderDisc(); if (detailRef && !el.detail.hidden && (detailData || !detailRef.tmdbId)) renderDetail(); }
 const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd", { text: v }));
 function renderStats() {
   const q = queue(), mins = q.reduce((a, m) => a + (m.runtime || 0), 0), yr = String(new Date().getFullYear());
-  el.sub.textContent = state.movies.length ? state.movies.length + (state.movies.length === 1 ? " film" : " films") + " on your list" : "Nothing here yet";
+  const ln = scoped().length; const cl = state.lists.find(l => l.id === prefs.list);
+  el.sub.textContent = ln ? ln + (ln === 1 ? " film" : " films") + (cl ? " in " + cl.name : " on your list") : cl ? "Nothing in " + cl.name + " yet" : "Nothing here yet";
   el.stats.replaceChildren(stat("To watch", String(q.length)), stat("Queue length", (mins / 60).toFixed(1) + " h"),
     stat("On my services", state.myServices.length ? String(q.filter(onMine).length) : "Set services"),
     stat("Watched in " + yr, String(seen().filter(m => (m.watched || "").startsWith(yr)).length)));
@@ -173,12 +177,12 @@ function renderServices() {
   el.region.value = state.region;
 }
 function renderTabs() {
-  const c = { queue: queue().length, seen: seen().length, all: state.movies.length };
+  const c = { queue: queue().length, seen: seen().length, all: scoped().length };
   el.tabs.querySelectorAll("button").forEach(b => { b.setAttribute("aria-pressed", String(prefs.tab === b.dataset.t)); b.querySelector(".n").textContent = c[b.dataset.t]; });
 }
 function visible() {
   const q = prefs.q.trim().toLowerCase();
-  let r = state.movies.filter(m => prefs.tab === "all" || (prefs.tab === "seen") === !!m.watched);
+  let r = scoped().filter(m => prefs.tab === "all" || (prefs.tab === "seen") === !!m.watched);
   if (q) r = r.filter(m => [m.title, m.director || "", (m.genres || []).join(" ")].join(" ").toLowerCase().includes(q));
   if (prefs.onlyMine) r = r.filter(onMine);
   const by = {
@@ -214,6 +218,7 @@ function card(m) {
       : h("button", { class: "btn small primary", type: "button", onclick: () => { ratingOpen = m.id; update(); } }, "Mark watched"));
   else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
   actions.append(
+    h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local: m, title: m.title }) }, "Lists"),
     h("a", { class: "btn small", href: jwUrl(m.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"),
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
@@ -222,6 +227,7 @@ function card(m) {
     h("div", { class: "info" },
       h("div", {}, newTagRow(m), h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       ratingsRow(m.tmdbId),
+      listChips(m),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
       m.watched ? h("div", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(m.watched) }), stars(m)) : null,
@@ -229,7 +235,7 @@ function card(m) {
 }
 function renderList() {
   const r = visible();
-  el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? "No films match. Clear the search or turn off the services filter." : "Your list is empty. Add a film you want to see.")]));
+  el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? (prefs.list && !scoped().length ? "Nothing in this list yet. Use the Lists button on a film to add it." : "No films match. Clear the search or turn off the services filter.") : "Your list is empty. Add a film you want to see.")]));
 }
 
 
@@ -418,7 +424,8 @@ function dcard(it) {
       ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
         : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { ratingOpen = key; renderDisc(); } }, "Mark watched"));
   }
-  actions.append(h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
+  actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, inList ? "Lists" : "Add to list"),
+    h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
   return h("article", { class: "card" + (watched ? " seen" : "") },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
@@ -636,6 +643,7 @@ function renderDetail() {
     else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), stars(local)),
       h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Back to queue"));
   }
+  acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, local ? "Lists" : "Add to list"));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "Watch trailer"));
   acts.append(h("a", { class: "btn", href: jwUrl(d.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
   const similar = ((d.similar && d.similar.results) || []).filter(x => x.poster_path).slice(0, 8);
@@ -664,6 +672,80 @@ function renderDetail() {
       h("dl", { class: "facts" }, facts.map(([k, v]) => h("div", {}, h("dt", { text: k }), h("dd", { text: v }))))) : null,
     similar.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Similar films" }),
       h("div", { class: "mini" }, similar.map(x => h("a", { href: "#m/" + x.id, class: "minicard" }, h("img", { src: IMG + "w185" + x.poster_path, alt: "", loading: "lazy" }), h("span", { text: x.title }))))) : null);
+}
+
+/* ---------- custom lists (names live in your settings record; each film stores the ids of its lists) ---------- */
+const newListId = () => "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function listChips(m) {
+  const ls = (m.lists || []).map(id => state.lists.find(l => l.id === id)).filter(Boolean);
+  if (!ls.length) return null;
+  return h("div", { class: "chips" }, ls.map(l => h("button", { class: "chip lchip", type: "button", title: "Show the " + l.name + " list", onclick: () => { prefs.list = l.id; savePrefs(); history.pushState(null, "", location.pathname + location.search); setView("list"); update(); window.scrollTo(0, 0); } }, l.name)));
+}
+function renderListBar() {
+  if (!el.listBar) return;
+  if (prefs.list && !state.lists.some(l => l.id === prefs.list)) { prefs.list = ""; savePrefs(); }
+  const cur = state.lists.find(l => l.id === prefs.list);
+  const chip = (label, id, n) => h("button", { class: "chip", type: "button", "aria-pressed": String(prefs.list === id), onclick: () => { prefs.list = id; savePrefs(); update(); } }, label + " (" + n + ")");
+  fill(el.listBar, h("span", { class: "lab", text: "Lists" }), chip("All films", "", state.movies.length),
+    state.lists.map(l => chip(l.name, l.id, state.movies.filter(m => (m.lists || []).includes(l.id)).length)),
+    h("button", { class: "btn small", type: "button", onclick: () => openListDialog(null) }, "+ New list"),
+    cur ? h("button", { class: "btn small", type: "button", onclick: () => openListDialog(cur) }, "Rename or delete") : null);
+}
+function openListDialog(list) {
+  const ed = $("#editor"); ed.replaceChildren();
+  const name = h("input", { type: "text", id: "l-name", value: list ? list.name : "", maxlength: "40", autocomplete: "off", required: true, placeholder: "For example, Classics" });
+  const msg = h("p", { class: "msg", "aria-live": "polite" });
+  let confirm = false;
+  const del = list ? h("button", { class: "btn", type: "button", onclick: async e => {
+    if (!confirm) { confirm = true; e.currentTarget.textContent = "Confirm delete list"; return; }
+    const films = state.movies.filter(m => (m.lists || []).includes(list.id));
+    ed.close(); if (prefs.list === list.id) { prefs.list = ""; savePrefs(); }
+    state.lists = state.lists.filter(l => l.id !== list.id); update();
+    await saveSettings({ lists: state.lists });
+    films.forEach(m => patchMovie(m.id, { lists: (m.lists || []).filter(x => x !== list.id) }));
+    toast("Deleted " + list.name + ". Its films are still on your watchlist.");
+  } }, "Delete list") : null;
+  ed.append(h("form", { class: "ed", onsubmit: async e => {
+    e.preventDefault();
+    const v = name.value.trim(); if (!v) return;
+    if (state.lists.some(l => (!list || l.id !== list.id) && l.name.toLowerCase() === v.toLowerCase())) { msg.textContent = "You already have a list with that name."; return; }
+    ed.close();
+    if (list) state.lists = state.lists.map(l => l.id === list.id ? Object.assign({}, l, { name: v }) : l);
+    else { const l = { id: newListId(), name: v }; state.lists = [...state.lists, l]; prefs.list = l.id; savePrefs(); }
+    update(); await saveSettings({ lists: state.lists });
+  } }, h("h2", { text: list ? "Rename list" : "New list" }),
+    h("div", { class: "field" }, h("label", { for: "l-name", text: "List name" }), name), msg,
+    h("div", { class: "row", style: "justify-content:space-between" }, del || h("span"), h("span", { class: "row" },
+      h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, list ? "Save" : "Create list")))));
+  ed.showModal(); name.focus();
+}
+function openListPicker(o) {
+  const ed = $("#editor"); ed.replaceChildren();
+  const sel = new Set(o.local && o.local.lists || []);
+  const box = h("div", { class: "checks" });
+  const draw = () => fill(box, state.lists.length ? state.lists.map(l => h("label", { class: "toggle" }, h("input", { type: "checkbox", checked: sel.has(l.id), onchange: e => { if (e.target.checked) sel.add(l.id); else sel.delete(l.id); } }), l.name))
+    : h("p", { class: "msg", text: "You don't have any lists yet. Create one below." }));
+  draw();
+  const nn = h("input", { type: "text", id: "pl-new", placeholder: "New list name", maxlength: "40", autocomplete: "off" });
+  const add = () => {
+    const v = nn.value.trim(); if (!v) return;
+    let l = state.lists.find(x => x.name.toLowerCase() === v.toLowerCase());
+    if (!l) { l = { id: newListId(), name: v }; state.lists = [...state.lists, l]; saveSettings({ lists: state.lists }); update(); }
+    sel.add(l.id); nn.value = ""; draw();
+  };
+  nn.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  ed.append(h("form", { class: "ed", onsubmit: async e => {
+    e.preventDefault(); ed.close();
+    const ids = [...sel];
+    if (o.local) { await patchMovie(o.local.id, { lists: ids }); return; }
+    if (!ids.length) return;
+    try { await createMovie(await tmdbDetails(o.tmdbId), { lists: ids }); toast("Added " + o.title + " to your watchlist and " + ids.length + (ids.length === 1 ? " list." : " lists.")); }
+    catch (err) { toast("Couldn't add that film. Try again."); }
+  } }, h("h2", { text: o.local ? "Lists for " + o.title : "Add " + o.title + " to a list" }),
+    o.local ? null : h("p", { class: "msg", text: "The film is added to your watchlist too." }),
+    box, h("div", { class: "row" }, h("div", { class: "field", style: "flex:1 1 180px" }, h("label", { for: "pl-new", text: "Create a list" }), nn), h("button", { class: "btn", type: "button", style: "align-self:flex-end", onclick: add }, "Add list")),
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Save"))));
+  ed.showModal();
 }
 
 /* ---------- add / edit ---------- */
