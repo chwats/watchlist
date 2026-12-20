@@ -3,9 +3,9 @@ import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signO
 import { getFirestore, collection, doc, onSnapshot, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, TMDB_API_KEY } from "./config.js";
 
-const SERVICES = ["Netflix", "HBO Max", "Prime Video", "Disney+", "Hulu", "Apple TV+", "Paramount+", "Peacock", "Criterion Channel", "MUBI", "Tubi"];
+const SERVICES = ["Netflix", "HBO Max", "Prime Video", "Disney+", "Hulu", "Apple TV+", "Paramount+", "Peacock", "Criterion Channel", "MUBI", "Tubi", "YouTube"];
 const ALIASES = { "Max": "HBO Max", "HBO Max": "HBO Max", "Disney Plus": "Disney+", "Apple TV Plus": "Apple TV+", "Apple TV": "Apple TV+",
-  "Paramount Plus": "Paramount+", "Peacock Premium": "Peacock", "Peacock Premium Plus": "Peacock", "Tubi TV": "Tubi", "The Criterion Channel": "Criterion Channel" };
+  "Paramount Plus": "Paramount+", "Peacock Premium": "Peacock", "Peacock Premium Plus": "Peacock", "Tubi TV": "Tubi", "YouTube Free": "YouTube", "YouTube Premium": "YouTube", "The Criterion Channel": "Criterion Channel" };
 const REGIONS = [["US", "United States"], ["CA", "Canada"], ["GB", "United Kingdom"], ["AU", "Australia"], ["DE", "Germany"], ["FR", "France"], ["IN", "India"], ["JP", "Japan"]];
 const IMG = "https://image.tmdb.org/t/p/";
 
