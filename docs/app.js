@@ -416,15 +416,21 @@ async function getImdbId(tmdbId) {
   return "";
 }
 const io = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load && e.target._load(); } }), { rootMargin: "300px" }) : null;
+/* green / amber / red by each site's own scale */
+function tone(kind, value) {
+  const n = parseFloat(value); if (isNaN(n)) return "";
+  const [good, ok] = kind === "imdb" ? [7, 5.5] : kind === "rt" ? [60, 40] : [61, 40];
+  return n >= good ? "t-good" : n >= ok ? "t-ok" : "t-bad";
+}
 /* compact score row for any film card */
 function ratingsRow(tmdbId) {
   if (!OMDB_API_KEY || !tmdbId) return null;
   const row = h("div", { class: "ratings compact" });
   const show = r => {
-    const items = r ? [r.imdb ? ["IMDb", r.imdb] : null, r.rt ? ["RT", r.rt] : null, r.meta ? ["MC", r.meta] : null].filter(Boolean) : [];
+    const items = r ? [r.imdb ? ["IMDb", r.imdb, tone("imdb", r.imdb)] : null, r.rt ? ["RT", r.rt, tone("rt", r.rt)] : null, r.meta ? ["MC", r.meta, tone("meta", r.meta)] : null].filter(Boolean) : [];
     if (!items.length) { row.classList.add("none"); return; }
     row.classList.remove("none");
-    row.replaceChildren(...items.map(([l, v]) => h("span", { class: "rs", title: { IMDb: "IMDb rating", RT: "Rotten Tomatoes critics score", MC: "Metacritic Metascore" }[l] }, h("small", { text: l }), h("b", { text: v }))));
+    row.replaceChildren(...items.map(([l, v, t]) => h("span", { class: "rs " + t, title: { IMDb: "IMDb rating", RT: "Rotten Tomatoes critics score", MC: "Metacritic Metascore" }[l] }, h("small", { text: l }), h("b", { text: v }))));
   };
   const id0 = peekImdbId(tmdbId), r0 = id0 ? peekRatings(id0) : undefined;
   if (r0 !== undefined) { show(r0); return row; }
@@ -438,13 +444,13 @@ function ratingsRow(tmdbId) {
 function ratingsBox(d) {
   if (!OMDB_API_KEY || !d.imdb_id || !/^tt\d+$/.test(d.imdb_id)) return null;
   const box = h("div", { class: "ratings", "aria-label": "Ratings" });
-  const badge = (label, value, sub, href) => h("a", { class: "rbadge", href, target: "_blank", rel: "noopener" }, h("small", { text: label }), h("b", { text: value }), sub ? h("small", { text: sub }) : null);
+  const badge = (label, value, sub, href, t) => h("a", { class: "rbadge " + (t || ""), href, target: "_blank", rel: "noopener" }, h("small", { text: label }), h("b", { text: value }), sub ? h("small", { text: sub }) : null);
   const show = r => {
     if (!r) return;
     box.replaceChildren(...[
-      r.imdb ? badge("IMDb", r.imdb + "/10", r.votes ? r.votes + " votes" : "", "https://www.imdb.com/title/" + d.imdb_id + "/") : null,
-      r.rt ? badge("Rotten Tomatoes", r.rt, "Critics", "https://www.rottentomatoes.com/search?search=" + encodeURIComponent(d.title)) : null,
-      r.meta ? badge("Metacritic", r.meta + "/100", "Metascore", "https://www.metacritic.com/search/" + encodeURIComponent(d.title) + "/") : null
+      r.imdb ? badge("IMDb", r.imdb + "/10", r.votes ? r.votes + " votes" : "", "https://www.imdb.com/title/" + d.imdb_id + "/", tone("imdb", r.imdb)) : null,
+      r.rt ? badge("Rotten Tomatoes", r.rt, "Critics", "https://www.rottentomatoes.com/search?search=" + encodeURIComponent(d.title), tone("rt", r.rt)) : null,
+      r.meta ? badge("Metacritic", r.meta + "/100", "Metascore", "https://www.metacritic.com/search/" + encodeURIComponent(d.title) + "/", tone("meta", r.meta)) : null
     ].filter(Boolean));
   };
   if (ratingsCache.has(d.imdb_id)) show(ratingsCache.get(d.imdb_id)); else getRatings(d.imdb_id).then(show);

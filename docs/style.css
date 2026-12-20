@@ -153,3 +153,13 @@ h1.sec,h2.sec{font:700 1.2rem/1.3 var(--display);margin:0}
 
 .card.seen{opacity:.55;transition:opacity .15s}
 .card.seen:hover,.card.seen:focus-within{opacity:1}
+
+:root{--good:#14733a;--mid:#b45309;--bad:#b42318}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--good:#5fdc8e;--mid:#f0b429;--bad:#ff7b72}}
+:root[data-theme="dark"]{--good:#5fdc8e;--mid:#f0b429;--bad:#ff7b72}
+.t-good b{color:var(--good)}
+.t-ok b{color:var(--mid)}
+.t-bad b{color:var(--bad)}
+.rbadge.t-good{border-color:var(--good)}
+.rbadge.t-ok{border-color:var(--mid)}
+.rbadge.t-bad{border-color:var(--bad)}
