@@ -223,7 +223,6 @@ function card(m) {
       h("div", {}, newTagRow(m), h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       ratingsRow(m.tmdbId),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
-      m.synopsis ? h("p", { class: "syn", text: m.synopsis }) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
       m.watched ? h("div", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(m.watched) }), stars(m)) : null,
       avail, actions));
@@ -426,7 +425,6 @@ function dcard(it) {
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), metaEl),
       ratingsRow(it.id),
       gnames.length ? h("div", { class: "chips" }, gnames.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
-      it.overview ? h("p", { class: "syn", text: it.overview }) : null,
       actions));
 }
 function renderDisc() {
