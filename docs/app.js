@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig, TMDB_API_KEY } from "./config.js";
+import { firebaseConfig, TMDB_API_KEY, OMDB_API_KEY } from "./config.js";
 
 const SERVICES = ["Netflix", "HBO Max", "Prime Video", "Disney+", "Hulu", "Apple TV+", "Paramount+", "Peacock", "Criterion Channel", "MUBI", "Tubi", "YouTube"];
 const ALIASES = { "Max": "HBO Max", "HBO Max": "HBO Max", "Disney Plus": "Disney+", "Apple TV Plus": "Apple TV+", "Apple TV": "Apple TV+",
@@ -165,7 +165,7 @@ function build() {
     el.disc, el.detail,
     h("p", { class: "foot", text: "Availability can be out of date or wrong. Confirm on JustWatch before you plan a night around it." }),
     h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
-      h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ".")));
+      h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". Critic and audience scores from the OMDb API.")));
   update(); route();
 }
 const queue = () => state.movies.filter(m => !m.watched);
@@ -346,6 +346,41 @@ async function addFromDiscover(it) {
   finally { busy.delete("d" + it.id); renderDisc(); }
 }
 
+/* ---------- IMDb, Rotten Tomatoes and Metacritic scores via OMDb ---------- */
+const ratingsCache = new Map();
+async function getRatings(imdbId) {
+  if (ratingsCache.has(imdbId)) return ratingsCache.get(imdbId);
+  const ck = "wl-r-" + imdbId;
+  try { const c = JSON.parse(localStorage.getItem(ck) || "null"); if (c && Date.now() - c.t < 7 * 864e5) { ratingsCache.set(imdbId, c.v); return c.v; } } catch (e) {}
+  try {
+    const u = new URL("https://www.omdbapi.com/");
+    u.searchParams.set("i", imdbId); u.searchParams.set("apikey", OMDB_API_KEY);
+    const j = await (await fetch(u)).json();
+    if (j.Response !== "True") return null;
+    const ok = v => v && v !== "N/A" ? v : "";
+    const rt = (j.Ratings || []).find(x => x.Source === "Rotten Tomatoes");
+    const v = { imdb: ok(j.imdbRating), votes: ok(j.imdbVotes), rt: rt ? ok(rt.Value) : "", meta: ok(j.Metascore) };
+    ratingsCache.set(imdbId, v);
+    try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), v })); } catch (e) {}
+    return v;
+  } catch (e) { return null; }
+}
+function ratingsBox(d) {
+  if (!OMDB_API_KEY || !d.imdb_id || !/^tt\d+$/.test(d.imdb_id)) return null;
+  const box = h("div", { class: "ratings", "aria-label": "Ratings" });
+  const badge = (label, value, sub, href) => h("a", { class: "rbadge", href, target: "_blank", rel: "noopener" }, h("small", { text: label }), h("b", { text: value }), sub ? h("small", { text: sub }) : null);
+  const show = r => {
+    if (!r) return;
+    box.replaceChildren(...[
+      r.imdb ? badge("IMDb", r.imdb + "/10", r.votes ? r.votes + " votes" : "", "https://www.imdb.com/title/" + d.imdb_id + "/") : null,
+      r.rt ? badge("Rotten Tomatoes", r.rt, "Critics", "https://www.rottentomatoes.com/search?search=" + encodeURIComponent(d.title)) : null,
+      r.meta ? badge("Metacritic", r.meta + "/100", "Metascore", "https://www.metacritic.com/search/" + encodeURIComponent(d.title) + "/") : null
+    ].filter(Boolean));
+  };
+  if (ratingsCache.has(d.imdb_id)) show(ratingsCache.get(d.imdb_id)); else getRatings(d.imdb_id).then(show);
+  return box;
+}
+
 /* ---------- movie page (#m/<tmdb id> or #l/<list id> for films without a TMDB match) ---------- */
 let detailRef = null, detailData = null, detailToken = 0, inAppNav = false;
 const detailCache = new Map();
@@ -444,6 +479,7 @@ function renderDetail() {
         h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
         h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null].filter(Boolean).join(" · ") }),
         d.vote_count ? h("div", {}, h("span", { class: "rate", text: "★ " + d.vote_average.toFixed(1) }), h("span", { class: "meta", text: " / 10 · " + d.vote_count.toLocaleString() + " votes on TMDB" })) : null,
+        ratingsBox(d),
         (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("span", { class: "chip", text: g.name }))) : null,
         d.overview ? h("p", { text: d.overview }) : null,
         dir ? h("p", { class: "meta" }, "Directed by ", h("b", { text: dir })) : null,

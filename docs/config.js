@@ -10,3 +10,6 @@ export const firebaseConfig = {
 };
 
 export const TMDB_API_KEY = "2a265f3c6615b15d3a4fa487d4112f71";
+
+// Free key from https://www.omdbapi.com/apikey.aspx. Adds IMDb, Rotten Tomatoes and Metacritic scores to film pages.
+export const OMDB_API_KEY = "b208f2b8";
