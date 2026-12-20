@@ -289,13 +289,17 @@ async function loadGenres() {
   el.dGenre.replaceChildren(h("option", { value: "", text: "Any genre" }), ...disc.genres.map(g => h("option", { value: g.id, text: g.name })));
   el.dGenre.value = disc.f.genre;
 }
+/* TMDB provider ids, used if the live list can't be loaded */
+const FALLBACK_IDS = { "Netflix": [8], "Prime Video": [9], "Disney+": [337], "Hulu": [15], "HBO Max": [1899, 384], "Apple TV+": [350], "Paramount+": [531],
+  "Peacock": [386, 387], "Criterion Channel": [258], "MUBI": [11], "Tubi": [73], "YouTube": [235] };
 async function loadProviders() {
-  if (disc.providers && disc.providerRegion === state.region) return;
+  if (disc.providers && disc.providerRegion === state.region && Object.keys(disc.providers).length) return;
   const map = {};
   try {
-    const p = await tmdb("/watch/provider/movie", { watch_region: state.region });
+    const p = await tmdb("/watch/providers/movie", { watch_region: state.region, language: "en-US" });
     for (const x of p.results || []) { const n = canon(x.provider_name); if (SERVICES.includes(n)) (map[n] = map[n] || []).push(x.provider_id); }
   } catch (e) {}
+  for (const [n, ids] of Object.entries(FALLBACK_IDS)) if (!map[n]) map[n] = ids.slice();
   disc.providers = map; disc.providerRegion = state.region;
 }
 async function runDiscover(reset) {
@@ -311,6 +315,7 @@ async function runDiscover(reset) {
   if (f.from) q["primary_release_date.gte"] = f.from + "-01-01";
   if (f.to) q["primary_release_date.lte"] = f.to + "-12-31"; else if (f.sort === "primary_release_date.desc") q["primary_release_date.lte"] = today();
   if (f.svc) {
+    await loadProviders();
     const names = f.svc === "__mine" ? state.myServices : [f.svc];
     const ids = [...new Set(names.flatMap(n => (disc.providers && disc.providers[n]) || []))];
     if (!ids.length) { disc.loading = false; disc.error = f.svc === "__mine" && !state.myServices.length ? "Pick your streaming services above first." : "That service isn't listed for " + state.region + "."; renderDisc(); return; }
