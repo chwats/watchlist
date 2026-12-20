@@ -235,6 +235,7 @@ function card(m) {
   return h("article", { class: "card" + (m.next && !m.watched ? " next" : "") }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
     h("div", { class: "info" },
       h("div", {}, m.next && !m.watched ? h("span", { class: "pill", text: "Up next" }) : null, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
+      ratingsRow(m.tmdbId),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("span", { class: "chip", text: g }))) : null,
       m.synopsis ? h("p", { class: "syn", text: m.synopsis }) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
@@ -321,7 +322,8 @@ function dcard(it) {
   return h("article", { class: "card" },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
-      h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), h("div", { class: "meta" }, year, it.vote_count ? " · " : "", it.vote_count ? h("span", { class: "rate", text: "★ " + it.vote_average.toFixed(1) }) : null)),
+      h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), h("div", { class: "meta", text: year })),
+      ratingsRow(it.id),
       it.overview ? h("p", { class: "syn", text: it.overview }) : null,
       h("div", { class: "actions" },
         h("button", { class: "btn small" + (inList ? "" : " primary"), type: "button", disabled: inList || isBusy, onclick: () => addFromDiscover(it) }, inList ? "On your list" : isBusy ? "Adding…" : "Add to watchlist"),
@@ -348,22 +350,58 @@ async function addFromDiscover(it) {
 
 /* ---------- IMDb, Rotten Tomatoes and Metacritic scores via OMDb ---------- */
 const ratingsCache = new Map();
-async function getRatings(imdbId) {
+let omdbLimited = false;
+function peekRatings(imdbId) {
   if (ratingsCache.has(imdbId)) return ratingsCache.get(imdbId);
-  const ck = "wl-r-" + imdbId;
-  try { const c = JSON.parse(localStorage.getItem(ck) || "null"); if (c && Date.now() - c.t < 7 * 864e5) { ratingsCache.set(imdbId, c.v); return c.v; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem("wl-r-" + imdbId) || "null"); if (c && Date.now() - c.t < 7 * 864e5) { ratingsCache.set(imdbId, c.v); return c.v; } } catch (e) {}
+  return undefined;
+}
+async function getRatings(imdbId) {
+  const hit = peekRatings(imdbId); if (hit !== undefined) return hit;
+  if (omdbLimited) return null;
   try {
     const u = new URL("https://www.omdbapi.com/");
     u.searchParams.set("i", imdbId); u.searchParams.set("apikey", OMDB_API_KEY);
     const j = await (await fetch(u)).json();
-    if (j.Response !== "True") return null;
+    if (j.Response !== "True") { if (/limit/i.test(j.Error || "")) omdbLimited = true; else ratingsCache.set(imdbId, null); return null; }
     const ok = v => v && v !== "N/A" ? v : "";
     const rt = (j.Ratings || []).find(x => x.Source === "Rotten Tomatoes");
     const v = { imdb: ok(j.imdbRating), votes: ok(j.imdbVotes), rt: rt ? ok(rt.Value) : "", meta: ok(j.Metascore) };
     ratingsCache.set(imdbId, v);
-    try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), v })); } catch (e) {}
+    try { localStorage.setItem("wl-r-" + imdbId, JSON.stringify({ t: Date.now(), v })); } catch (e) {}
     return v;
   } catch (e) { return null; }
+}
+/* small queue so a page of cards doesn't fire dozens of requests at once */
+const rq = []; let rActive = 0;
+function pump() { while (rActive < 4 && rq.length) { rActive++; rq.shift()(); } }
+function enqueue(fn) { return new Promise(res => { rq.push(() => fn().then(res, () => res(null)).finally(() => { rActive--; pump(); })); pump(); }); }
+function peekImdbId(tmdbId) { try { return localStorage.getItem("wl-i-" + tmdbId) || ""; } catch (e) { return ""; } }
+async function getImdbId(tmdbId) {
+  const c = peekImdbId(tmdbId); if (c) return c;
+  const x = await tmdb("/movie/" + tmdbId + "/external_ids");
+  if (x.imdb_id && /^tt\d+$/.test(x.imdb_id)) { try { localStorage.setItem("wl-i-" + tmdbId, x.imdb_id); } catch (e) {} return x.imdb_id; }
+  return "";
+}
+const io = window.IntersectionObserver ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load && e.target._load(); } }), { rootMargin: "300px" }) : null;
+/* compact score row for any film card */
+function ratingsRow(tmdbId) {
+  if (!OMDB_API_KEY || !tmdbId) return null;
+  const row = h("div", { class: "ratings compact" });
+  const show = r => {
+    const items = r ? [r.imdb ? ["IMDb", r.imdb] : null, r.rt ? ["RT", r.rt] : null, r.meta ? ["MC", r.meta] : null].filter(Boolean) : [];
+    if (!items.length) { row.classList.add("none"); return; }
+    row.classList.remove("none");
+    row.replaceChildren(...items.map(([l, v]) => h("span", { class: "rs", title: { IMDb: "IMDb rating", RT: "Rotten Tomatoes critics score", MC: "Metacritic Metascore" }[l] }, h("small", { text: l }), h("b", { text: v }))));
+  };
+  const id0 = peekImdbId(tmdbId), r0 = id0 ? peekRatings(id0) : undefined;
+  if (r0 !== undefined) { show(r0); return row; }
+  const load = async () => {
+    const id = await enqueue(() => getImdbId(tmdbId)); if (!id) { show(null); return; }
+    show(await enqueue(() => getRatings(id)));
+  };
+  if (io) { row._load = load; io.observe(row); } else load();
+  return row;
 }
 function ratingsBox(d) {
   if (!OMDB_API_KEY || !d.imdb_id || !/^tt\d+$/.test(d.imdb_id)) return null;
@@ -478,7 +516,6 @@ function renderDetail() {
       h("div", { class: "info" },
         h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
         h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null].filter(Boolean).join(" · ") }),
-        d.vote_count ? h("div", {}, h("span", { class: "rate", text: "★ " + d.vote_average.toFixed(1) }), h("span", { class: "meta", text: " / 10 · " + d.vote_count.toLocaleString() + " votes on TMDB" })) : null,
         ratingsBox(d),
         (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("span", { class: "chip", text: g.name }))) : null,
         d.overview ? h("p", { text: d.overview }) : null,

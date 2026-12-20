@@ -144,3 +144,9 @@ h1.sec,h2.sec{font:700 1.2rem/1.3 var(--display);margin:0}
 .rbadge:hover{border-color:var(--accent)}
 .rbadge b{font:700 1.2rem/1.2 var(--display);font-variant-numeric:tabular-nums}
 .rbadge small{color:var(--muted);font-size:.74rem}
+
+.ratings.compact{gap:10px;min-height:22px;align-items:baseline}
+.ratings.compact.none{display:none}
+.rs{display:inline-flex;gap:4px;align-items:baseline;font-variant-numeric:tabular-nums}
+.rs small{color:var(--muted);font-size:.74rem;font-weight:600}
+.rs b{font-size:.92rem}
