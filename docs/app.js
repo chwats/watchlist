@@ -66,32 +66,12 @@ function mapDetails(d) {
     runtime: d.runtime || 0, genres: (d.genres || []).slice(0, 3).map(g => g.name), synopsis: d.overview || "", posterPath: d.poster_path || ""
   }, providersFrom(d));
 }
-async function refreshAvailability(m) {
-  busy.add(m.id); update();
-  try {
-    let id = m.tmdbId;
-    if (!id) {
-      const s = await tmdb("/search/movie", { query: m.title, year: m.year || "" });
-      if (!s.results || !s.results.length) throw new Error("none");
-      id = s.results[0].id;
-    }
-    const r = await tmdbDetails(id);
-    const patch = { tmdbId: id, services: r.services, rentBuy: r.rentBuy, checked: today() };
-    if (!m.posterPath && r.posterPath) patch.posterPath = r.posterPath;
-    if (!m.year && r.year) patch.year = r.year; if (!m.director && r.director) patch.director = r.director;
-    if (!m.runtime && r.runtime) patch.runtime = r.runtime; if ((!m.genres || !m.genres.length) && r.genres.length) patch.genres = r.genres;
-    if (!m.synopsis && r.synopsis) patch.synopsis = r.synopsis;
-    await patchMovie(m.id, patch);
-    toast(r.services.length ? m.title + " is on " + r.services.join(", ") + "." : "No streaming service found for " + m.title + (r.rentBuy ? ". It can be rented or bought." : "."));
-  } catch (e) { toast(e.message === "none" ? "Couldn't find that film on TMDB." : "Look-up failed. Try again in a moment."); }
-  finally { busy.delete(m.id); update(); }
-}
-
 /* ---------- Firestore ---------- */
 const userDoc = () => doc(db, "users", uid);
 const movieDoc = id => doc(db, "users", uid, "movies", id);
 const clean = o => JSON.parse(JSON.stringify(o));
 async function patchMovie(id, patch) {
+  if (patch.checked) patch = Object.assign({}, patch, { region: state.region });
   try { await setDoc(movieDoc(id), clean(patch), { merge: true }); }
   catch (e) { toast("Couldn't save that change. Check your connection and try again."); }
 }
@@ -104,16 +84,19 @@ function startSync() {
     const d = s.exists() ? s.data() : {};
     const prevRegion = state.region, prevMine = JSON.stringify(state.myServices);
     state.region = d.region || "US"; state.myServices = Array.isArray(d.myServices) ? d.myServices : [];
+    if (state.region !== prevRegion) autoRan = false;
+    got.settings = true; maybeAuto();
     if (el.list) update();
     if (el.disc && state.region !== prevRegion) { disc.providers = null; if (prefs.view === "disc") startDisc(); }
     else if (el.disc && prefs.view === "disc" && disc.f.svc === "__mine" && JSON.stringify(state.myServices) !== prevMine) runDiscover(true);
   }, () => toast("Couldn't load your settings."));
   unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
     state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
+    got.movies = true; maybeAuto();
     if (el.list) update();
   }, () => toast("Couldn't load your films. Check the Firestore rules."));
 }
-function stopSync() { if (unsubMovies) unsubMovies(); if (unsubSettings) unsubSettings(); unsubMovies = unsubSettings = null; state.movies = []; }
+function stopSync() { got.movies = got.settings = false; autoRan = false; if (unsubMovies) unsubMovies(); if (unsubSettings) unsubSettings(); unsubMovies = unsubSettings = null; state.movies = []; }
 
 /* ---------- views ---------- */
 function showGate(msg) {
@@ -213,7 +196,6 @@ function poster(m) {
   return h("div", { class: "poster", style: "background:linear-gradient(155deg,hsl(" + hu + " 42% 34%),hsl(" + ((hu + 40) % 360) + " 48% 15%))", "aria-hidden": "true" }, h("b", { text: m.title }), h("span", { text: m.year || "" }));
 }
 function card(m) {
-  const isBusy = busy.has(m.id);
   const meta = [m.year || null, fmtRun(m.runtime) || null, m.director || null].filter(Boolean).join(" · ");
   let avail = null;
   if (!m.watched) avail = !m.checked ? h("div", { class: "avail" }, h("small", { text: "Streaming not checked yet" })) :
@@ -223,8 +205,7 @@ function card(m) {
   const actions = h("div", { class: "actions" });
   if (!m.watched) actions.append(
     ratingOpen === m.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(m), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(m.id, { watched: today() }); update(); } }, "Skip rating"))
-      : h("button", { class: "btn small primary", type: "button", onclick: () => { ratingOpen = m.id; update(); } }, "Mark watched"),
-    TMDB_API_KEY ? h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => refreshAvailability(m) }, isBusy ? "Checking…" : m.checked ? "Refresh availability" : "Where to watch") : null);
+      : h("button", { class: "btn small primary", type: "button", onclick: () => { ratingOpen = m.id; update(); } }, "Mark watched"));
   else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
   actions.append(
     h("a", { class: "btn small", href: jwUrl(m.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"),
@@ -246,6 +227,29 @@ function renderList() {
   el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? "No films match. Clear the search or turn off the services filter." : "Your list is empty. Add a film you want to see.")]));
 }
 
+
+/* ---------- automatic availability refresh ----------
+   Uses TMDB only (never OMDb). At most MAX_AUTO films per page load, each at most once a week
+   (or when your country changes), one light request per film, a few at a time. */
+const STALE_MS = 7 * 864e5, MAX_AUTO = 20;
+const got = { movies: false, settings: false };
+let autoRan = false;
+function maybeAuto() { if (autoRan || !got.movies || !got.settings || !TMDB_API_KEY) return; autoRan = true; autoRefresh(); }
+async function autoRefresh() {
+  const cutoff = Date.now() - STALE_MS;
+  const due = state.movies.filter(m => !m.watched && m.tmdbId && (!m.checked || m.region !== state.region || new Date(m.checked + "T00:00:00").getTime() < cutoff))
+    .sort((a, b) => (a.checked || "").localeCompare(b.checked || "")).slice(0, MAX_AUTO);
+  due.forEach(m => enqueue(async () => {
+    const r = providersFrom({ "watch/providers": await tmdb("/movie/" + m.tmdbId + "/watch/providers") });
+    await patchMovie(m.id, { services: r.services, rentBuy: r.rentBuy, checked: today() });
+  }));
+}
+function syncLocalAvail(d) {
+  const l = findLocal(detailRef); if (!l || l.watched || !l.tmdbId) return;
+  const r = providersFrom(d), same = JSON.stringify([...l.services].sort()) === JSON.stringify([...r.services].sort()) && !!l.rentBuy === r.rentBuy;
+  if (same && l.checked === today() && l.region === state.region) return;
+  patchMovie(l.id, { services: r.services, rentBuy: r.rentBuy, checked: today() });
+}
 
 /* ---------- shared helpers for watched buttons ---------- */
 function starPicker(cur, onPick) {
@@ -500,7 +504,7 @@ async function showDetail(ref) {
     let d = detailCache.get(ref.tmdbId);
     if (!d) { d = await tmdb("/movie/" + ref.tmdbId, { append_to_response: "credits,videos,watch/providers,release_dates,similar", language: "en-US" }); detailCache.set(ref.tmdbId, d); }
     if (t !== detailToken) return;
-    detailData = d; renderDetail();
+    detailData = d; renderDetail(); syncLocalAvail(d);
   } catch (e) {
     if (t !== detailToken) return;
     el.detail.replaceChildren(backBtn(), h("p", { class: "msg", text: "Couldn't load this film. Check your connection and try again." }));
