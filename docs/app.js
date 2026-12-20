@@ -419,7 +419,7 @@ const io = window.IntersectionObserver ? new IntersectionObserver(es => es.forEa
 /* green / amber / red by each site's own scale */
 function tone(kind, value) {
   const n = parseFloat(value); if (isNaN(n)) return "";
-  const [good, ok] = kind === "imdb" ? [7, 5.5] : kind === "rt" ? [60, 40] : [61, 40];
+  const [good, ok] = kind === "imdb" ? [6.5, 5.5] : kind === "rt" ? [65, 40] : [61, 40];
   return n >= good ? "t-good" : n >= ok ? "t-ok" : "t-bad";
 }
 /* compact score row for any film card */
