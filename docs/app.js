@@ -38,6 +38,11 @@ const fmtRun = m => m ? (m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).pa
 function toast(msg) { const t = $("#toast"); t.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = "", 4500); }
 const mineSet = () => new Set(state.myServices);
 const onMine = m => (m.services || []).some(s => mineSet().has(s));
+const langName = code => {
+  if (!code || code === "xx") return "";
+  if (code === "cn") return "Cantonese";
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code.toUpperCase(); } catch (e) { return code.toUpperCase(); }
+};
 const hue = t => { let x = 0; for (const c of t) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
 const jwUrl = title => "https://www.justwatch.com/" + (state.region === "GB" ? "uk" : state.region.toLowerCase()) + "/search?q=" + encodeURIComponent(title);
 
@@ -63,7 +68,7 @@ function mapDetails(d) {
   const directors = (d.credits && d.credits.crew || []).filter(c => c.job === "Director").map(c => c.name);
   return Object.assign({
     tmdbId: d.id, title: d.title || "", year: parseInt((d.release_date || "").slice(0, 4), 10) || 0, director: directors.join(", "),
-    runtime: d.runtime || 0, genres: (d.genres || []).slice(0, 3).map(g => g.name), synopsis: d.overview || "", posterPath: d.poster_path || ""
+    runtime: d.runtime || 0, lang: d.original_language || "", genres: (d.genres || []).slice(0, 3).map(g => g.name), synopsis: d.overview || "", posterPath: d.poster_path || ""
   }, providersFrom(d));
 }
 /* ---------- Firestore ---------- */
@@ -197,7 +202,7 @@ function poster(m) {
   return h("div", { class: "poster", style: "background:linear-gradient(155deg,hsl(" + hu + " 42% 34%),hsl(" + ((hu + 40) % 360) + " 48% 15%))", "aria-hidden": "true" }, h("b", { text: m.title }), h("span", { text: m.year || "" }));
 }
 function card(m) {
-  const meta = [m.year || null, fmtRun(m.runtime) || null, m.director || null].filter(Boolean).join(" · ");
+  const meta = [m.year || null, fmtRun(m.runtime) || null, langName(m.lang) || null, m.director || null].filter(Boolean).join(" · ");
   let avail = null;
   if (!m.watched) avail = !m.checked ? h("div", { class: "avail" }, h("small", { text: "Streaming not checked yet" })) :
     h("div", { class: "avail" },
@@ -277,15 +282,18 @@ async function autoRefresh() {
   const due = state.movies.filter(m => !m.watched && m.tmdbId && (!m.checked || m.region !== state.region || new Date(m.checked + "T00:00:00").getTime() < cutoff))
     .sort((a, b) => (a.checked || "").localeCompare(b.checked || "")).slice(0, MAX_AUTO);
   due.forEach(m => enqueue(async () => {
-    const r = providersFrom({ "watch/providers": await tmdb("/movie/" + m.tmdbId + "/watch/providers") });
-    await patchMovie(m.id, availPatch(m, r));
+    const d = await tmdb("/movie/" + m.tmdbId, { append_to_response: "watch/providers" });
+    const patch = availPatch(m, providersFrom(d));
+    if (!m.lang && d.original_language) patch.lang = d.original_language;
+    await patchMovie(m.id, patch);
   }));
 }
 function syncLocalAvail(d) {
   const l = findLocal(detailRef); if (!l || l.watched || !l.tmdbId) return;
   const r = providersFrom(d), same = JSON.stringify([...l.services].sort()) === JSON.stringify([...r.services].sort()) && !!l.rentBuy === r.rentBuy;
-  if (same && l.checked === today() && l.region === state.region) return;
-  patchMovie(l.id, availPatch(l, r));
+  const needLang = !l.lang && d.original_language;
+  if (same && l.checked === today() && l.region === state.region && !needLang) return;
+  patchMovie(l.id, Object.assign(availPatch(l, r), needLang ? { lang: d.original_language } : {}));
 }
 
 /* ---------- shared helpers for watched buttons ---------- */
@@ -385,10 +393,10 @@ function discoverView() {
     h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
 }
 /* year · age rating · runtime for a Discover card; the last two need one extra TMDB lookup, done lazily and remembered for 30 days */
-function lazyMeta(id, year, node) {
-  node.textContent = year || "";
+function lazyMeta(id, year, node, lang) {
+  node.textContent = [year || null, lang || null].filter(Boolean).join(" · ");
   const key = "wl-m-" + id + "-" + state.region;
-  const show = c => { node.textContent = [year || null, c.cert || null, fmtRun(c.runtime) || null].filter(Boolean).join(" · "); };
+  const show = c => { node.textContent = [year || null, c.cert || null, fmtRun(c.runtime) || null, lang || null].filter(Boolean).join(" · "); };
   try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c && Date.now() - c.t < 30 * 864e5) { show(c); return; } } catch (e) {}
   const load = async () => {
     const d = await enqueue(() => tmdb("/movie/" + id, { append_to_response: "release_dates" })); if (!d) return;
@@ -401,7 +409,7 @@ function lazyMeta(id, year, node) {
 function dcard(it) {
   const local = state.movies.find(m => m.tmdbId === it.id), inList = !!local, watched = !!(local && local.watched);
   const isBusy = busy.has("d" + it.id), key = "t" + it.id, year = (it.release_date || "").slice(0, 4);
-  const metaEl = h("div", { class: "meta" }); lazyMeta(it.id, year, metaEl);
+  const metaEl = h("div", { class: "meta" }); lazyMeta(it.id, year, metaEl, langName(it.original_language));
   const gnames = (it.genre_ids || []).map(id => (disc.genres || []).find(g => g.id === id)).filter(Boolean).slice(0, 3);
   const actions = h("div", { class: "actions" });
   if (watched) actions.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))),
@@ -638,7 +646,7 @@ function renderDetail() {
     h("div", { class: "dhead" }, d.poster_path ? h("img", { class: "poster-img", src: IMG + "w342" + d.poster_path, alt: "" }) : poster({ title: d.title, year }),
       h("div", { class: "info" },
         local ? newTagRow(local) : null, h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
-        h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null].filter(Boolean).join(" · ") }),
+        h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null, langName(d.original_language) || null].filter(Boolean).join(" · ") }),
         ratingsBox(d),
         (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
         d.overview ? h("p", { text: d.overview }) : null,
@@ -682,7 +690,7 @@ function openEditor(m) {
       f.title.value = r.title; f.year.value = r.year || ""; f.director.value = r.director; f.runtime.value = r.runtime || "";
       f.genres.value = r.genres.join(", "); f.synopsis.value = r.synopsis;
       sel.clear(); r.services.forEach(s => sel.add(s)); chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(sel.has(b.textContent))));
-      rent.checked = r.rentBuy; Object.assign(extra, { tmdbId: r.tmdbId, posterPath: r.posterPath, checked: today() });
+      rent.checked = r.rentBuy; Object.assign(extra, { tmdbId: r.tmdbId, posterPath: r.posterPath, lang: r.lang, checked: today() });
       msg.textContent = r.services.length ? "On " + r.services.join(", ") + " in " + state.region + ". Review, then save." : "Details filled in. No streaming service found in " + state.region + ".";
     } catch (e) { msg.textContent = "Couldn't load details. Try again or fill them in by hand."; }
   };
@@ -708,7 +716,7 @@ function openEditor(m) {
     const out = { title, year: parseInt(f.year.value, 10) || 0, director: f.director.value.trim(), runtime: parseInt(f.runtime.value, 10) || 0,
       genres: f.genres.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 5), synopsis: f.synopsis.value.trim(), notes: f.notes.value.trim(),
       services: SERVICES.filter(s => sel.has(s)), rentBuy: rent.checked, checked: extra.checked || d.checked || "",
-      posterPath: extra.posterPath != null ? extra.posterPath : d.posterPath || "", tmdbId: extra.tmdbId || d.tmdbId || 0 };
+      posterPath: extra.posterPath != null ? extra.posterPath : d.posterPath || "", tmdbId: extra.tmdbId || d.tmdbId || 0, lang: extra.lang || d.lang || "" };
     if (!m) Object.assign(out, { watched: "", rating: 0, added: Date.now() });
     ed.close(); await patchMovie(id, out);
   } },
