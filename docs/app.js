@@ -131,8 +131,9 @@ function build() {
   el.mine = h("input", { type: "checkbox", id: "mine", checked: prefs.onlyMine, onchange: e => { prefs.onlyMine = e.target.checked; savePrefs(); renderList(); } });
   el.list = h("div", { class: "grid" });
   el.nav = h("div", { class: "tabs", role: "group", "aria-label": "View", style: "align-self:flex-start" },
-    [["list", "My list"], ["disc", "Discover"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); setView(k); } }, l)));
+    [["list", "My list"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); setView(k); } }, l, k === "new" ? h("span", { class: "n" }) : null)));
   el.disc = discoverView();
+  el.newv = h("div", { class: "stack", hidden: true });
   el.detail = h("div", { class: "stack", hidden: true });
   const user = auth.currentUser;
   app.append(h("div", { class: "wrap" },
@@ -145,7 +146,7 @@ function build() {
     h("div", { class: "stack", id: "v-list" }, el.stats,
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
-    el.disc, el.detail,
+    el.disc, el.newv, el.detail,
     h("p", { class: "foot", text: "Availability can be out of date or wrong. Confirm on JustWatch before you plan a night around it." }),
     h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
       h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". Critic and audience scores from the OMDb API.")));
@@ -153,7 +154,7 @@ function build() {
 }
 const queue = () => state.movies.filter(m => !m.watched);
 const seen = () => state.movies.filter(m => m.watched);
-function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); if (prefs.view === "disc") renderDisc(); if (detailRef && !el.detail.hidden && (detailData || !detailRef.tmdbId)) renderDetail(); }
+function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); renderNewBadge(); if (prefs.view === "new") renderNew(); if (prefs.view === "disc") renderDisc(); if (detailRef && !el.detail.hidden && (detailData || !detailRef.tmdbId)) renderDetail(); }
 const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd", { text: v }));
 function renderStats() {
   const q = queue(), mins = q.reduce((a, m) => a + (m.runtime || 0), 0), yr = String(new Date().getFullYear());
@@ -242,6 +243,28 @@ function newTagRow(m) {
   return h("div", { class: "chips" }, l.map(([sv]) => h("span", { class: "pill newtag", text: "New on " + sv })));
 }
 
+/* ---------- "New on…" page: films on your list that just arrived on a streaming service ---------- */
+function newGroups() {
+  const groups = new Map();
+  for (const m of state.movies) { if (m.watched) continue; for (const [sv, d] of newOnList(m)) { if (!groups.has(sv)) groups.set(sv, []); groups.get(sv).push({ m, d }); } }
+  return groups;
+}
+function renderNewBadge() {
+  const b = el.nav && el.nav.querySelector('[data-v="new"] .n'); if (!b) return;
+  const n = new Set([...newGroups().values()].flat().map(x => x.m.id)).size;
+  b.textContent = n ? n : ""; b.style.marginLeft = n ? "4px" : "0";
+}
+function renderNew() {
+  if (!el.newv) return;
+  const groups = newGroups(), mine = mineSet();
+  const order = [...groups.entries()].sort((a, b) => (mine.has(b[0]) - mine.has(a[0])) || b[1].map(x => x.d).sort().pop().localeCompare(a[1].map(x => x.d).sort().pop()));
+  const intro = h("p", { class: "msg", text: "Films on your list that turned up on a streaming service in the last " + NEW_DAYS + " days. Your list is re-checked every 3 days, so a film can arrive a little before it shows here. Services you subscribe to come first." });
+  if (!order.length) { fill(el.newv, intro, h("div", { class: "empty" }, state.movies.length ? "Nothing new yet. When a film on your list arrives on a service, it will show up here." : "Add films to your list and I'll tell you when they arrive on a service.")); return; }
+  fill(el.newv, intro, order.map(([sv, items]) => h("section", { class: "stack" },
+    h("h2", { class: "sec", text: "New on " + sv + " (" + items.length + ")" + (mine.has(sv) ? " · your service" : "") }),
+    h("div", { class: "grid" }, items.sort((a, b) => b.d.localeCompare(a.d)).map(({ m, d }) => h("div", { class: "stack", style: "gap:6px" }, card(m), h("small", { class: "meta", text: "Spotted " + fmtDate(d) })))))));
+}
+
 /* ---------- automatic availability refresh ----------
    Uses TMDB only (never OMDb). At most MAX_AUTO films per page load, each at most once every 3 days
    (or when your country changes), one light request per film, a few at a time. */
@@ -291,8 +314,9 @@ const disc = { auto: 0, genres: null, providers: null, providerRegion: "", page:
   f: { genre: "", from: "", to: "", svc: "", sort: "popularity.desc" } };
 function setView(v) {
   if (v !== "detail") { prefs.view = v; savePrefs(); detailRef = null; detailData = null; }
-  $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail";
+  $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail"; el.newv.hidden = v !== "new";
   el.nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  if (v === "new") renderNew();
   if (v === "disc" && !disc.started) startDisc(); else if (v === "disc") { loadGenres(); renderDisc(); }
 }
 async function startDisc() {
@@ -489,7 +513,7 @@ function route() {
   const g = /^#g\/(.+)$/.exec(location.hash);
   if (g) { let name = g[1]; try { name = decodeURIComponent(name); } catch (e) {} history.replaceState(null, "", location.pathname + location.search); showGenre(name); }
   else if (m) showDetail({ tmdbId: Number(m[1]) }); else if (l) showDetail({ localId: l[1] });
-  else setView(prefs.view === "disc" ? "disc" : "list");
+  else setView(prefs.view === "disc" || prefs.view === "new" ? prefs.view : "list");
 }
 window.addEventListener("hashchange", () => { inAppNav = true; route(); });
 function goBack() {
