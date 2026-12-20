@@ -13,7 +13,7 @@ const $ = s => document.querySelector(s);
 const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
 let db, auth, uid = null, unsubMovies = null, unsubSettings = null;
 const state = { movies: [], region: "US", myServices: [] };
-let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false };
+let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list" };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("wl-prefs") || "{}")); } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem("wl-prefs", JSON.stringify(prefs)); } catch (e) {} };
 const busy = new Set();
@@ -50,7 +50,7 @@ async function tmdb(path, params = {}) {
   if (!r.ok) throw new Error("TMDB " + r.status);
   return r.json();
 }
-const canon = n => ALIASES[n] || (n.startsWith("Amazon Prime Video") ? "Prime Video" : n);
+const canon = n => ALIASES[n] || (n.startsWith("Amazon Prime Video") ? "Prime Video" : n.startsWith("Netflix") ? "Netflix" : n.startsWith("Peacock") ? "Peacock" : n.startsWith("Paramount") ? "Paramount+" : n);
 function providersFrom(d) {
   const r = (d["watch/providers"] && d["watch/providers"].results || {})[state.region] || {};
   const names = [...(r.flatrate || []), ...(r.free || []), ...(r.ads || [])].map(p => canon(p.provider_name));
@@ -100,8 +100,11 @@ async function saveSettings(patch) {
 function startSync() {
   unsubSettings = onSnapshot(userDoc(), s => {
     const d = s.exists() ? s.data() : {};
+    const prevRegion = state.region, prevMine = JSON.stringify(state.myServices);
     state.region = d.region || "US"; state.myServices = Array.isArray(d.myServices) ? d.myServices : [];
     if (el.list) update();
+    if (el.disc && state.region !== prevRegion) { disc.providers = null; if (prefs.view === "disc") startDisc(); }
+    else if (el.disc && prefs.view === "disc" && disc.f.svc === "__mine" && JSON.stringify(state.myServices) !== prevMine) runDiscover(true);
   }, () => toast("Couldn't load your settings."));
   unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
     state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", next: false, watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
@@ -142,6 +145,9 @@ function build() {
   el.sort.value = prefs.sort;
   el.mine = h("input", { type: "checkbox", id: "mine", checked: prefs.onlyMine, onchange: e => { prefs.onlyMine = e.target.checked; savePrefs(); renderList(); } });
   el.list = h("div", { class: "grid" });
+  el.nav = h("div", { class: "tabs", role: "group", "aria-label": "View", style: "align-self:flex-start" },
+    [["list", "My list"], ["disc", "Discover"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => setView(k) }, l)));
+  el.disc = discoverView();
   const user = auth.currentUser;
   app.append(h("div", { class: "wrap" },
     h("header", { class: "top" }, h("div", {}, h("h1", { text: "Movie watchlist" }), el.sub),
@@ -149,17 +155,19 @@ function build() {
         h("span", { class: "acct", text: user && (user.email || user.displayName) || "" }),
         h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out"),
         h("button", { class: "btn primary", type: "button", onclick: () => openEditor(null) }, "Add a movie"))),
-    el.stats, svc,
-    h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
-    el.list,
+    el.nav, svc,
+    h("div", { class: "stack", id: "v-list" }, el.stats,
+      h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
+      el.list),
+    el.disc,
     h("p", { class: "foot", text: "Availability can be out of date or wrong. Confirm on JustWatch before you plan a night around it." }),
     h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
       h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ".")));
-  update();
+  update(); setView(prefs.view === "disc" ? "disc" : "list");
 }
 const queue = () => state.movies.filter(m => !m.watched);
 const seen = () => state.movies.filter(m => m.watched);
-function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); }
+function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); if (prefs.view === "disc") renderDisc(); }
 const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd", { text: v }));
 function renderStats() {
   const q = queue(), mins = q.reduce((a, m) => a + (m.runtime || 0), 0), yr = String(new Date().getFullYear());
@@ -234,6 +242,106 @@ function card(m) {
 function renderList() {
   const r = visible();
   el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? "No films match. Clear the search or turn off the services filter." : "Your list is empty. Add a film you want to see.")]));
+}
+
+
+/* ---------- discover (browse by year, genre, streaming service) ---------- */
+const disc = { genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
+  f: { genre: "", from: "", to: "", svc: "", sort: "popularity.desc" } };
+function setView(v) {
+  prefs.view = v; savePrefs();
+  $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc";
+  el.nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  if (v === "disc" && !disc.started) startDisc(); else if (v === "disc") { loadGenres(); renderDisc(); }
+}
+async function startDisc() {
+  disc.started = true;
+  if (!TMDB_API_KEY) { renderDisc(); return; }
+  await Promise.all([loadGenres(), loadProviders()]);
+  runDiscover(true);
+}
+async function loadGenres() {
+  if (!disc.genres) { try { disc.genres = (await tmdb("/genre/movie/list", { language: "en-US" })).genres || []; } catch (e) { disc.genres = []; } }
+  el.dGenre.replaceChildren(h("option", { value: "", text: "Any genre" }), ...disc.genres.map(g => h("option", { value: g.id, text: g.name })));
+  el.dGenre.value = disc.f.genre;
+}
+async function loadProviders() {
+  if (disc.providers && disc.providerRegion === state.region) return;
+  const map = {};
+  try {
+    const p = await tmdb("/watch/provider/movie", { watch_region: state.region });
+    for (const x of p.results || []) { const n = canon(x.provider_name); if (SERVICES.includes(n)) (map[n] = map[n] || []).push(x.provider_id); }
+  } catch (e) {}
+  disc.providers = map; disc.providerRegion = state.region;
+}
+async function runDiscover(reset) {
+  if (!TMDB_API_KEY) return;
+  const t = ++disc.token;
+  if (reset) { disc.items = []; disc.page = 0; disc.pages = 1; disc.total = 0; }
+  if (disc.page >= disc.pages) return;
+  disc.loading = true; disc.error = ""; renderDisc();
+  const f = disc.f, q = { sort_by: f.sort, include_adult: "false", language: "en-US", page: String(disc.page + 1) };
+  if (f.sort === "vote_average.desc") q["vote_count.gte"] = "500";
+  if (f.sort === "primary_release_date.desc") q["vote_count.gte"] = "10";
+  if (f.genre) q.with_genres = f.genre;
+  if (f.from) q["primary_release_date.gte"] = f.from + "-01-01";
+  if (f.to) q["primary_release_date.lte"] = f.to + "-12-31"; else if (f.sort === "primary_release_date.desc") q["primary_release_date.lte"] = today();
+  if (f.svc) {
+    const names = f.svc === "__mine" ? state.myServices : [f.svc];
+    const ids = [...new Set(names.flatMap(n => (disc.providers && disc.providers[n]) || []))];
+    if (!ids.length) { disc.loading = false; disc.error = f.svc === "__mine" && !state.myServices.length ? "Pick your streaming services above first." : "That service isn't listed for " + state.region + "."; renderDisc(); return; }
+    Object.assign(q, { watch_region: state.region, with_watch_providers: ids.join("|"), with_watch_monetization_types: "flatrate|free|ads" });
+  }
+  try {
+    const r = await tmdb("/discover/movie", q);
+    if (t !== disc.token) return;
+    disc.items = disc.items.concat(r.results || []); disc.page = r.page || disc.page + 1; disc.pages = Math.min(r.total_pages || 1, 500); disc.total = r.total_results || 0;
+  } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load films. Try again in a moment."; }
+  disc.loading = false; renderDisc();
+}
+function discoverView() {
+  const sel = (id, label, opts, key) => { const s = h("select", { id, onchange: e => { disc.f[key] = e.target.value; runDiscover(true); } }, opts.map(([v, l]) => h("option", { value: v, text: l }))); s.value = disc.f[key]; return h("div", { class: "field" }, h("label", { for: id, text: label }), s); };
+  let timer;
+  const yr = (id, label, key) => h("div", { class: "field" }, h("label", { for: id, text: label }),
+    h("input", { type: "number", id, min: 1900, max: 2100, placeholder: "Any", oninput: e => { clearTimeout(timer); const v = e.target.value.trim(); timer = setTimeout(() => { if (v === "" || /^\d{4}$/.test(v)) { disc.f[key] = v; runDiscover(true); } }, 600); } }));
+  const genreField = sel("d-genre", "Genre", [["", "Any genre"]], "genre"); el.dGenre = genreField.querySelector("select");
+  el.dGrid = h("div", { class: "grid" }); el.dMsg = h("p", { class: "msg", "aria-live": "polite" });
+  el.dMore = h("button", { class: "btn", type: "button", onclick: () => runDiscover(false) }, "Load more");
+  return h("div", { class: "stack", hidden: true },
+    h("div", { class: "filters" }, genreField, yr("d-from", "From year", "from"), yr("d-to", "To year", "to"),
+      sel("d-svc", "Streaming on", [["", "Anywhere"], ["__mine", "My services"], ...SERVICES.map(s => [s, s])], "svc"),
+      sel("d-sort", "Sort by", [["popularity.desc", "Most popular"], ["vote_average.desc", "Highest rated"], ["primary_release_date.desc", "Newest"]], "sort")),
+    el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
+}
+function dcard(it) {
+  const inList = state.movies.some(m => m.tmdbId === it.id), isBusy = busy.has("d" + it.id);
+  const year = (it.release_date || "").slice(0, 4);
+  return h("article", { class: "card" },
+    it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year }),
+    h("div", { class: "info" },
+      h("div", {}, h("h3", { text: it.title }), h("div", { class: "meta" }, year, it.vote_count ? " · " : "", it.vote_count ? h("span", { class: "rate", text: "★ " + it.vote_average.toFixed(1) }) : null)),
+      it.overview ? h("p", { class: "syn", text: it.overview }) : null,
+      h("div", { class: "actions" },
+        h("button", { class: "btn small" + (inList ? "" : " primary"), type: "button", disabled: inList || isBusy, onclick: () => addFromDiscover(it) }, inList ? "On your list" : isBusy ? "Adding…" : "Add to watchlist"),
+        h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"))));
+}
+function renderDisc() {
+  if (!el.dGrid) return;
+  if (!TMDB_API_KEY) { el.dMsg.textContent = "Browsing needs a TMDB key in config.js."; el.dGrid.replaceChildren(); el.dMore.hidden = true; return; }
+  el.dMsg.textContent = disc.error || (disc.loading && !disc.items.length ? "Loading…" : disc.items.length ? disc.total.toLocaleString() + " films match" : disc.started && !disc.loading ? "No films match these filters." : "");
+  el.dGrid.replaceChildren(...disc.items.map(dcard));
+  el.dMore.hidden = disc.page >= disc.pages || !disc.items.length; el.dMore.disabled = disc.loading; el.dMore.textContent = disc.loading ? "Loading…" : "Load more";
+}
+async function addFromDiscover(it) {
+  busy.add("d" + it.id); renderDisc();
+  try {
+    const r = await tmdbDetails(it.id);
+    const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    await patchMovie(id, { title: r.title, year: r.year, director: r.director, runtime: r.runtime, genres: r.genres, synopsis: r.synopsis, posterPath: r.posterPath, tmdbId: r.tmdbId,
+      services: r.services, rentBuy: r.rentBuy, checked: today(), notes: "", next: false, watched: "", rating: 0, added: Date.now() });
+    toast("Added " + r.title + (r.services.length ? ". On " + r.services.join(", ") + "." : "."));
+  } catch (e) { toast("Couldn't add that film. Try again."); }
+  finally { busy.delete("d" + it.id); renderDisc(); }
 }
 
 /* ---------- add / edit ---------- */
