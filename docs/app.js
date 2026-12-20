@@ -207,7 +207,7 @@ function card(m) {
   if (!m.watched) avail = !m.checked ? h("div", { class: "avail" }, h("small", { text: "Streaming not checked yet" })) :
     h("div", { class: "avail" },
       m.services.length ? h("div", { class: "chips" }, m.services.map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : null,
-      h("small", { text: (m.services.length ? "" : "Not on a streaming service. ") + (m.rentBuy ? "Rent or buy available. " : "") + "Checked " + fmtDate(m.checked) }));
+      h("small", { text: (m.services.length ? "" : "Not on a streaming service. ") + "Checked " + fmtDate(m.checked) }));
   const actions = h("div", { class: "actions" });
   if (!m.watched) actions.append(
     ratingOpen === m.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(m), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(m.id, { watched: today() }); update(); } }, "Skip rating"))
