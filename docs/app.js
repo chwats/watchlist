@@ -232,7 +232,7 @@ function card(m) {
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
       else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
-  return h("article", { class: "card" + (m.next && !m.watched ? " next" : "") }, poster(m),
+  return h("article", { class: "card" + (m.next && !m.watched ? " next" : "") }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
     h("div", { class: "info" },
       h("div", {}, m.next && !m.watched ? h("span", { class: "pill", text: "Up next" }) : null, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("span", { class: "chip", text: g }))) : null,
@@ -319,7 +319,7 @@ function dcard(it) {
   const inList = state.movies.some(m => m.tmdbId === it.id), isBusy = busy.has("d" + it.id);
   const year = (it.release_date || "").slice(0, 4);
   return h("article", { class: "card" },
-    it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year }),
+    h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), h("div", { class: "meta" }, year, it.vote_count ? " · " : "", it.vote_count ? h("span", { class: "rate", text: "★ " + it.vote_average.toFixed(1) }) : null)),
       it.overview ? h("p", { class: "syn", text: it.overview }) : null,
