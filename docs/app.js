@@ -13,7 +13,7 @@ const $ = s => document.querySelector(s);
 const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
 let db, auth, uid = null, unsubMovies = null, unsubSettings = null;
 const state = { movies: [], region: "US", myServices: [] };
-let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list" };
+let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list", hideWatched: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("wl-prefs") || "{}")); } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem("wl-prefs", JSON.stringify(prefs)); } catch (e) {} };
 const busy = new Set();
@@ -248,8 +248,29 @@ function renderList() {
 }
 
 
+/* ---------- shared helpers for watched buttons ---------- */
+function starPicker(cur, onPick) {
+  const w = h("span", { class: "stars", role: "group", "aria-label": "Rating" });
+  for (let i = 1; i <= 5; i++) w.append(h("button", { type: "button", class: i <= (cur || 0) ? "on" : "", "aria-label": i + (i === 1 ? " star" : " stars"), onclick: () => onPick(i) }, "★"));
+  return w;
+}
+async function createMovie(r, extra) {
+  const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  await patchMovie(id, Object.assign({}, r, { checked: today(), notes: "", next: false, watched: "", rating: 0, added: Date.now() }, extra));
+}
+const isWatched = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.watched);
+async function markWatchedFromDiscover(it, rating) {
+  ratingOpen = null; busy.add("d" + it.id); renderDisc();
+  try {
+    const local = state.movies.find(m => m.tmdbId === it.id);
+    if (local) await patchMovie(local.id, { watched: today(), rating: rating || 0 });
+    else await createMovie(await tmdbDetails(it.id), { watched: today(), rating: rating || 0 });
+  } catch (e) { toast("Couldn't mark that watched. Try again."); }
+  finally { busy.delete("d" + it.id); renderDisc();  }
+}
+
 /* ---------- discover (browse by year, genre, streaming service) ---------- */
-const disc = { genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
+const disc = { auto: 0, genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
   f: { genre: "", from: "", to: "", svc: "", sort: "popularity.desc" } };
 function setView(v) {
   if (v !== "detail") { prefs.view = v; savePrefs(); detailRef = null; detailData = null; }
@@ -280,7 +301,7 @@ async function loadProviders() {
 async function runDiscover(reset) {
   if (!TMDB_API_KEY) return;
   const t = ++disc.token;
-  if (reset) { disc.items = []; disc.page = 0; disc.pages = 1; disc.total = 0; }
+  if (reset) { disc.auto = 0; disc.items = []; disc.page = 0; disc.pages = 1; disc.total = 0; }
   if (disc.page >= disc.pages) return;
   disc.loading = true; disc.error = ""; renderDisc();
   const f = disc.f, q = { sort_by: f.sort, include_adult: "false", language: "en-US", page: String(disc.page + 1) };
@@ -308,33 +329,44 @@ function discoverView() {
   const yr = (id, label, key) => h("div", { class: "field" }, h("label", { for: id, text: label }),
     h("input", { type: "number", id, min: 1900, max: 2100, placeholder: "Any", oninput: e => { clearTimeout(timer); const v = e.target.value.trim(); timer = setTimeout(() => { if (v === "" || /^\d{4}$/.test(v)) { disc.f[key] = v; runDiscover(true); } }, 600); } }));
   const genreField = sel("d-genre", "Genre", [["", "Any genre"]], "genre"); el.dGenre = genreField.querySelector("select");
+  const hide = h("input", { type: "checkbox", id: "d-hide", checked: prefs.hideWatched, onchange: e => { prefs.hideWatched = e.target.checked; savePrefs(); disc.auto = 0; renderDisc(); } });
   el.dGrid = h("div", { class: "grid" }); el.dMsg = h("p", { class: "msg", "aria-live": "polite" });
-  el.dMore = h("button", { class: "btn", type: "button", onclick: () => runDiscover(false) }, "Load more");
+  el.dMore = h("button", { class: "btn", type: "button", onclick: () => { disc.auto = 0; runDiscover(false); } }, "Load more");
   return h("div", { class: "stack", hidden: true },
     h("div", { class: "filters" }, genreField, yr("d-from", "From year", "from"), yr("d-to", "To year", "to"),
       sel("d-svc", "Streaming on", [["", "Anywhere"], ["__mine", "My services"], ...SERVICES.map(s => [s, s])], "svc"),
       sel("d-sort", "Sort by", [["popularity.desc", "Most popular"], ["vote_average.desc", "Highest rated"], ["primary_release_date.desc", "Newest"]], "sort")),
-    el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
+    h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
 }
 function dcard(it) {
-  const inList = state.movies.some(m => m.tmdbId === it.id), isBusy = busy.has("d" + it.id);
-  const year = (it.release_date || "").slice(0, 4);
+  const local = state.movies.find(m => m.tmdbId === it.id), inList = !!local, watched = !!(local && local.watched);
+  const isBusy = busy.has("d" + it.id), key = "t" + it.id, year = (it.release_date || "").slice(0, 4);
+  const actions = h("div", { class: "actions" });
+  if (watched) actions.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))),
+    h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Unwatch"));
+  else {
+    actions.append(h("button", { class: "btn small" + (inList ? "" : " primary"), type: "button", disabled: inList || isBusy, onclick: () => addFromDiscover(it) }, inList ? "On your list" : isBusy ? "Adding…" : "Add to watchlist"),
+      ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
+        : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { ratingOpen = key; renderDisc(); } }, "Mark watched"));
+  }
+  actions.append(h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
   return h("article", { class: "card" },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), h("div", { class: "meta", text: year })),
       ratingsRow(it.id),
       it.overview ? h("p", { class: "syn", text: it.overview }) : null,
-      h("div", { class: "actions" },
-        h("button", { class: "btn small" + (inList ? "" : " primary"), type: "button", disabled: inList || isBusy, onclick: () => addFromDiscover(it) }, inList ? "On your list" : isBusy ? "Adding…" : "Add to watchlist"),
-        h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"))));
+      actions));
 }
 function renderDisc() {
   if (!el.dGrid) return;
   if (!TMDB_API_KEY) { el.dMsg.textContent = "Browsing needs a TMDB key in config.js."; el.dGrid.replaceChildren(); el.dMore.hidden = true; return; }
-  el.dMsg.textContent = disc.error || (disc.loading && !disc.items.length ? "Loading…" : disc.items.length ? disc.total.toLocaleString() + " films match" : disc.started && !disc.loading ? "No films match these filters." : "");
-  el.dGrid.replaceChildren(...disc.items.map(dcard));
-  el.dMore.hidden = disc.page >= disc.pages || !disc.items.length; el.dMore.disabled = disc.loading; el.dMore.textContent = disc.loading ? "Loading…" : "Load more";
+  const shown = prefs.hideWatched ? disc.items.filter(it => !isWatched(it.id)) : disc.items, hidden = disc.items.length - shown.length;
+  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? disc.total.toLocaleString() + " films match" + (hidden ? " · " + hidden + " watched hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every film loaded so far is one you've watched." : "No films match these filters.") : "");
+  el.dGrid.replaceChildren(...shown.map(dcard));
+  const more = disc.page < disc.pages && disc.items.length;
+  el.dMore.hidden = !more; el.dMore.disabled = disc.loading; el.dMore.textContent = disc.loading ? "Loading…" : "Load more";
+  if (prefs.hideWatched && more && !disc.loading && !disc.error && shown.length < 12 && disc.auto < 8) { disc.auto++; setTimeout(() => runDiscover(false), 0); }
 }
 async function addFromDiscover(it) {
   busy.add("d" + it.id); renderDisc();
@@ -450,6 +482,12 @@ async function showDetail(ref) {
   }
 }
 const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
+async function detailWatched(d, rating) {
+  ratingOpen = null; busy.add("d" + d.id); renderDetail();
+  try { await createMovie(mapDetails(d), { watched: today(), rating }); toast("Marked " + d.title + " as watched."); }
+  catch (e) { toast("Couldn't save that. Try again."); }
+  finally { busy.delete("d" + d.id); renderDetail(); }
+}
 const backBtn = () => h("button", { class: "btn small", type: "button", style: "align-self:flex-start", onclick: goBack }, "← Back");
 function certification(d) {
   const r = (d.release_dates && d.release_dates.results || []).find(x => x.iso_3166_1 === state.region);
@@ -497,7 +535,9 @@ function renderDetail() {
       const r = mapDetails(d), id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       await patchMovie(id, Object.assign(r, { checked: today(), notes: "", next: false, watched: "", rating: 0, added: Date.now() }));
       busy.delete("d" + d.id); toast("Added " + r.title);
-    } }, isBusy ? "Adding…" : "Add to watchlist"));
+    } }, isBusy ? "Adding…" : "Add to watchlist"),
+      ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
+        : h("button", { class: "btn", type: "button", disabled: isBusy, onclick: () => { ratingOpen = "t" + d.id; renderDetail(); } }, "Mark watched"));
   } else {
     acts.append(h("span", { class: "pill", text: "On your list" }));
     if (!local.watched) acts.append(
