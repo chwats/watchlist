@@ -228,7 +228,6 @@ function card(m) {
     h("button", { class: "btn small", type: "button", "aria-pressed": String(!!m.next), onclick: () => patchMovie(m.id, { next: !m.next }) }, m.next ? "Remove from up next" : "Up next"));
   else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
   actions.append(
-    h("button", { class: "btn small", type: "button", onclick: () => openEditor(m) }, "Edit"),
     h("a", { class: "btn small", href: jwUrl(m.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"),
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
@@ -434,7 +433,6 @@ function renderDetail() {
       h("button", { class: "btn", type: "button", onclick: () => patchMovie(local.id, { next: !local.next }) }, local.next ? "Remove from up next" : "Up next"));
     else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), stars(local)),
       h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Back to queue"));
-    acts.append(h("button", { class: "btn", type: "button", onclick: () => openEditor(local) }, "Edit my notes"));
   }
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "Watch trailer"));
   acts.append(h("a", { class: "btn", href: jwUrl(d.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
