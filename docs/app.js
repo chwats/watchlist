@@ -1,0 +1,316 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, doc, onSnapshot, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { firebaseConfig, TMDB_API_KEY } from "./config.js";
+
+const SERVICES = ["Netflix", "HBO Max", "Prime Video", "Disney+", "Hulu", "Apple TV+", "Paramount+", "Peacock", "Criterion Channel", "MUBI", "Tubi"];
+const ALIASES = { "Max": "HBO Max", "HBO Max": "HBO Max", "Disney Plus": "Disney+", "Apple TV Plus": "Apple TV+", "Apple TV": "Apple TV+",
+  "Paramount Plus": "Paramount+", "Peacock Premium": "Peacock", "Peacock Premium Plus": "Peacock", "Tubi TV": "Tubi", "The Criterion Channel": "Criterion Channel" };
+const REGIONS = [["US", "United States"], ["CA", "Canada"], ["GB", "United Kingdom"], ["AU", "Australia"], ["DE", "Germany"], ["FR", "France"], ["IN", "India"], ["JP", "Japan"]];
+const IMG = "https://image.tmdb.org/t/p/";
+
+const $ = s => document.querySelector(s);
+const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
+let db, auth, uid = null, unsubMovies = null, unsubSettings = null;
+const state = { movies: [], region: "US", myServices: [] };
+let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem("wl-prefs") || "{}")); } catch (e) {}
+const savePrefs = () => { try { localStorage.setItem("wl-prefs", JSON.stringify(prefs)); } catch (e) {} };
+const busy = new Set();
+let ratingOpen = null, confirmId = null;
+const el = {};
+
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+const today = () => new Date().toLocaleDateString("en-CA");
+const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+const fmtRun = m => m ? (m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m" : m + "m") : "";
+function toast(msg) { const t = $("#toast"); t.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = "", 4500); }
+const mineSet = () => new Set(state.myServices);
+const onMine = m => (m.services || []).some(s => mineSet().has(s));
+const hue = t => { let x = 0; for (const c of t) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
+const jwUrl = title => "https://www.justwatch.com/" + (state.region === "GB" ? "uk" : state.region.toLowerCase()) + "/search?q=" + encodeURIComponent(title);
+
+/* ---------- TMDB (posters, details, JustWatch-sourced availability) ---------- */
+async function tmdb(path, params = {}) {
+  const u = new URL("https://api.themoviedb.org/3" + path);
+  u.searchParams.set("api_key", TMDB_API_KEY);
+  for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v);
+  const r = await fetch(u);
+  if (!r.ok) throw new Error("TMDB " + r.status);
+  return r.json();
+}
+const canon = n => ALIASES[n] || (n.startsWith("Amazon Prime Video") ? "Prime Video" : n);
+function providersFrom(d) {
+  const r = (d["watch/providers"] && d["watch/providers"].results || {})[state.region] || {};
+  const names = [...(r.flatrate || []), ...(r.free || []), ...(r.ads || [])].map(p => canon(p.provider_name));
+  return { services: [...new Set(names)], rentBuy: !!((r.rent && r.rent.length) || (r.buy && r.buy.length)) };
+}
+async function tmdbDetails(id) {
+  const d = await tmdb("/movie/" + id, { append_to_response: "credits,watch/providers" });
+  const directors = (d.credits && d.credits.crew || []).filter(c => c.job === "Director").map(c => c.name);
+  return Object.assign({
+    tmdbId: d.id, title: d.title || "", year: parseInt((d.release_date || "").slice(0, 4), 10) || 0, director: directors.join(", "),
+    runtime: d.runtime || 0, genres: (d.genres || []).slice(0, 3).map(g => g.name), synopsis: d.overview || "", posterPath: d.poster_path || ""
+  }, providersFrom(d));
+}
+async function refreshAvailability(m) {
+  busy.add(m.id); update();
+  try {
+    let id = m.tmdbId;
+    if (!id) {
+      const s = await tmdb("/search/movie", { query: m.title, year: m.year || "" });
+      if (!s.results || !s.results.length) throw new Error("none");
+      id = s.results[0].id;
+    }
+    const r = await tmdbDetails(id);
+    const patch = { tmdbId: id, services: r.services, rentBuy: r.rentBuy, checked: today() };
+    if (!m.posterPath && r.posterPath) patch.posterPath = r.posterPath;
+    if (!m.year && r.year) patch.year = r.year; if (!m.director && r.director) patch.director = r.director;
+    if (!m.runtime && r.runtime) patch.runtime = r.runtime; if ((!m.genres || !m.genres.length) && r.genres.length) patch.genres = r.genres;
+    if (!m.synopsis && r.synopsis) patch.synopsis = r.synopsis;
+    await patchMovie(m.id, patch);
+    toast(r.services.length ? m.title + " is on " + r.services.join(", ") + "." : "No streaming service found for " + m.title + (r.rentBuy ? ". It can be rented or bought." : "."));
+  } catch (e) { toast(e.message === "none" ? "Couldn't find that film on TMDB." : "Look-up failed. Try again in a moment."); }
+  finally { busy.delete(m.id); update(); }
+}
+
+/* ---------- Firestore ---------- */
+const userDoc = () => doc(db, "users", uid);
+const movieDoc = id => doc(db, "users", uid, "movies", id);
+const clean = o => JSON.parse(JSON.stringify(o));
+async function patchMovie(id, patch) {
+  try { await setDoc(movieDoc(id), clean(patch), { merge: true }); }
+  catch (e) { toast("Couldn't save that change. Check your connection and try again."); }
+}
+async function saveSettings(patch) {
+  try { await setDoc(userDoc(), patch, { merge: true }); }
+  catch (e) { toast("Couldn't save your settings."); }
+}
+function startSync() {
+  unsubSettings = onSnapshot(userDoc(), s => {
+    const d = s.exists() ? s.data() : {};
+    state.region = d.region || "US"; state.myServices = Array.isArray(d.myServices) ? d.myServices : [];
+    if (el.list) update();
+  }, () => toast("Couldn't load your settings."));
+  unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
+    state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", next: false, watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
+    if (el.list) update();
+  }, () => toast("Couldn't load your films. Check the Firestore rules."));
+}
+function stopSync() { if (unsubMovies) unsubMovies(); if (unsubSettings) unsubSettings(); unsubMovies = unsubSettings = null; state.movies = []; }
+
+/* ---------- views ---------- */
+function showGate(msg) {
+  const app = $("#app"); app.replaceChildren(); Object.keys(el).forEach(k => delete el[k]);
+  app.append(h("div", { class: "gate" },
+    h("h1", { text: "Movie watchlist" }),
+    h("p", { class: "sub", text: msg || "Keep a list of films you want to see, check where they stream, and log what you watched." }),
+    configured ? h("button", { class: "btn primary", type: "button", onclick: async () => {
+      try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
+    } }, "Sign in with Google") : h("p", { class: "msg", text: "Firebase isn't configured yet. Add your project's settings to config.js, as the README explains." })));
+}
+function build() {
+  const app = $("#app"); app.replaceChildren();
+  el.sub = h("p", { class: "sub" });
+  el.stats = h("dl", { class: "stats" });
+  el.chips = h("div", { class: "chips" });
+  el.region = h("select", { id: "region", "aria-label": "Country", onchange: e => saveSettings({ region: e.target.value }) }, REGIONS.map(r => h("option", { value: r[0], text: r[1] })));
+  SERVICES.forEach(s => el.chips.append(h("button", { class: "chip", type: "button", "data-s": s, "aria-pressed": "false", text: s, onclick: () => {
+    const next = state.myServices.includes(s) ? state.myServices.filter(x => x !== s) : [...state.myServices, s];
+    state.myServices = next; update(); saveSettings({ myServices: next }); } })));
+  const svc = h("details", { class: "svc" }, h("summary", { text: "My streaming services" }),
+    h("div", { class: "svc-body" },
+      h("p", { text: "Pick the services you pay for. Films on them get a green mark, and you can filter the list to just those." }), el.chips,
+      h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region)));
+  el.tabs = h("div", { class: "tabs", role: "group", "aria-label": "Show" }, [["queue", "To watch"], ["seen", "Watched"], ["all", "All"]].map(([k, l]) =>
+    h("button", { type: "button", "data-t": k, onclick: () => { prefs.tab = k; savePrefs(); update(); } }, l, h("span", { class: "n" }))));
+  el.q = h("input", { type: "text", id: "q", class: "grow", placeholder: "Search title, director or genre", "aria-label": "Search", value: prefs.q,
+    oninput: e => { prefs.q = e.target.value; savePrefs(); renderList(); } });
+  el.sort = h("select", { id: "sort", "aria-label": "Sort", onchange: e => { prefs.sort = e.target.value; savePrefs(); renderList(); } },
+    [["added", "Newest added"], ["title", "Title A to Z"], ["year", "Release year"], ["runtime", "Shortest first"], ["rating", "Highest rated"], ["watched", "Recently watched"]].map(([v, l]) => h("option", { value: v, text: l })));
+  el.sort.value = prefs.sort;
+  el.mine = h("input", { type: "checkbox", id: "mine", checked: prefs.onlyMine, onchange: e => { prefs.onlyMine = e.target.checked; savePrefs(); renderList(); } });
+  el.list = h("div", { class: "grid" });
+  const user = auth.currentUser;
+  app.append(h("div", { class: "wrap" },
+    h("header", { class: "top" }, h("div", {}, h("h1", { text: "Movie watchlist" }), el.sub),
+      h("div", { class: "row" },
+        h("span", { class: "acct", text: user && (user.email || user.displayName) || "" }),
+        h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out"),
+        h("button", { class: "btn primary", type: "button", onclick: () => openEditor(null) }, "Add a movie"))),
+    el.stats, svc,
+    h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
+    el.list,
+    h("p", { class: "foot", text: "Availability can be out of date or wrong. Confirm on JustWatch before you plan a night around it." }),
+    h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
+      h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ".")));
+  update();
+}
+const queue = () => state.movies.filter(m => !m.watched);
+const seen = () => state.movies.filter(m => m.watched);
+function update() { if (!el.list) return; renderStats(); renderServices(); renderTabs(); renderList(); }
+const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd", { text: v }));
+function renderStats() {
+  const q = queue(), mins = q.reduce((a, m) => a + (m.runtime || 0), 0), yr = String(new Date().getFullYear());
+  el.sub.textContent = state.movies.length ? state.movies.length + (state.movies.length === 1 ? " film" : " films") + " on your list" : "Nothing here yet";
+  el.stats.replaceChildren(stat("To watch", String(q.length)), stat("Queue length", (mins / 60).toFixed(1) + " h"),
+    stat("On my services", state.myServices.length ? String(q.filter(onMine).length) : "Set services"),
+    stat("Watched in " + yr, String(seen().filter(m => (m.watched || "").startsWith(yr)).length)));
+}
+function renderServices() {
+  el.chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(state.myServices.includes(b.dataset.s))));
+  el.region.value = state.region;
+}
+function renderTabs() {
+  const c = { queue: queue().length, seen: seen().length, all: state.movies.length };
+  el.tabs.querySelectorAll("button").forEach(b => { b.setAttribute("aria-pressed", String(prefs.tab === b.dataset.t)); b.querySelector(".n").textContent = c[b.dataset.t]; });
+}
+function visible() {
+  const q = prefs.q.trim().toLowerCase();
+  let r = state.movies.filter(m => prefs.tab === "all" || (prefs.tab === "seen") === !!m.watched);
+  if (q) r = r.filter(m => [m.title, m.director || "", (m.genres || []).join(" ")].join(" ").toLowerCase().includes(q));
+  if (prefs.onlyMine) r = r.filter(onMine);
+  const by = {
+    added: (a, b) => (!!b.next - !!a.next) || ((b.added || 0) - (a.added || 0)),
+    title: (a, b) => a.title.localeCompare(b.title), year: (a, b) => (b.year || 0) - (a.year || 0),
+    runtime: (a, b) => (a.runtime || 9999) - (b.runtime || 9999), rating: (a, b) => (b.rating || 0) - (a.rating || 0),
+    watched: (a, b) => (b.watched || "").localeCompare(a.watched || "")
+  };
+  return r.sort(by[prefs.sort] || by.added);
+}
+function stars(m) {
+  const wrap = h("span", { class: "stars", role: "group", "aria-label": "Rating: " + (m.rating || 0) + " of 5" });
+  for (let i = 1; i <= 5; i++) wrap.append(h("button", { type: "button", class: i <= (m.rating || 0) ? "on" : "", "aria-label": i + (i === 1 ? " star" : " stars"), onclick: () => {
+    const rating = (m.rating === i && ratingOpen !== m.id) ? 0 : i; const was = m.watched; ratingOpen = null;
+    patchMovie(m.id, { rating, watched: was || today() }); update(); } }, "★"));
+  return wrap;
+}
+function poster(m) {
+  if (m.posterPath) return h("img", { class: "poster-img", src: IMG + "w185" + m.posterPath, alt: "", loading: "lazy" });
+  const hu = hue(m.title);
+  return h("div", { class: "poster", style: "background:linear-gradient(155deg,hsl(" + hu + " 42% 34%),hsl(" + ((hu + 40) % 360) + " 48% 15%))", "aria-hidden": "true" }, h("b", { text: m.title }), h("span", { text: m.year || "" }));
+}
+function card(m) {
+  const isBusy = busy.has(m.id);
+  const meta = [m.year || null, fmtRun(m.runtime) || null, m.director || null].filter(Boolean).join(" · ");
+  let avail = null;
+  if (!m.watched) avail = !m.checked ? h("div", { class: "avail" }, h("small", { text: "Streaming not checked yet" })) :
+    h("div", { class: "avail" },
+      m.services.length ? h("div", { class: "chips" }, m.services.map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : null,
+      h("small", { text: (m.services.length ? "" : "Not on a streaming service. ") + (m.rentBuy ? "Rent or buy available. " : "") + "Checked " + fmtDate(m.checked) }));
+  const actions = h("div", { class: "actions" });
+  if (!m.watched) actions.append(
+    ratingOpen === m.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(m), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(m.id, { watched: today() }); update(); } }, "Skip rating"))
+      : h("button", { class: "btn small primary", type: "button", onclick: () => { ratingOpen = m.id; update(); } }, "Mark watched"),
+    TMDB_API_KEY ? h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => refreshAvailability(m) }, isBusy ? "Checking…" : m.checked ? "Refresh availability" : "Where to watch") : null,
+    h("button", { class: "btn small", type: "button", "aria-pressed": String(!!m.next), onclick: () => patchMovie(m.id, { next: !m.next }) }, m.next ? "Remove from up next" : "Up next"));
+  else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
+  actions.append(
+    h("button", { class: "btn small", type: "button", onclick: () => openEditor(m) }, "Edit"),
+    h("a", { class: "btn small", href: jwUrl(m.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"),
+    h("button", { class: "btn small", type: "button", onclick: async () => {
+      if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
+      else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
+  return h("article", { class: "card" + (m.next && !m.watched ? " next" : "") }, poster(m),
+    h("div", { class: "info" },
+      h("div", {}, m.next && !m.watched ? h("span", { class: "pill", text: "Up next" }) : null, h("h3", { text: m.title }), h("div", { class: "meta", text: meta })),
+      (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("span", { class: "chip", text: g }))) : null,
+      m.synopsis ? h("p", { class: "syn", text: m.synopsis }) : null,
+      m.notes ? h("p", { class: "note", text: m.notes }) : null,
+      m.watched ? h("div", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(m.watched) }), stars(m)) : null,
+      avail, actions));
+}
+function renderList() {
+  const r = visible();
+  el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? "No films match. Clear the search or turn off the services filter." : "Your list is empty. Add a film you want to see.")]));
+}
+
+/* ---------- add / edit ---------- */
+function openEditor(m) {
+  const d = m ? Object.assign({}, m) : { title: "", year: "", director: "", runtime: "", genres: [], synopsis: "", services: [], rentBuy: false, notes: "", checked: "", posterPath: "", tmdbId: 0 };
+  const sel = new Set(d.services || []);
+  const ed = $("#editor"); ed.replaceChildren();
+  const f = {};
+  const inp = (id, label, type, val, extra) => { f[id] = h("input", Object.assign({ type, id: "ed-" + id, value: val == null ? "" : val }, extra || {})); return h("div", { class: "field" }, h("label", { for: "ed-" + id, text: label }), f[id]); };
+  const chips = h("div", { class: "chips" }, SERVICES.map(s => h("button", { class: "chip", type: "button", "aria-pressed": String(sel.has(s)), text: s, onclick: e => {
+    if (sel.has(s)) sel.delete(s); else sel.add(s); e.currentTarget.setAttribute("aria-pressed", String(sel.has(s))); } })));
+  const rent = h("input", { type: "checkbox", id: "ed-rent", checked: d.rentBuy });
+  f.synopsis = h("textarea", { id: "ed-synopsis" }); f.synopsis.value = d.synopsis || "";
+  f.notes = h("textarea", { id: "ed-notes", placeholder: "Who recommended it, why you want to see it" }); f.notes.value = d.notes || "";
+  const msg = h("p", { class: "msg", "aria-live": "polite" });
+  const results = h("ul", { class: "results", hidden: true });
+  const extra = {};
+  const pick = async id => {
+    msg.textContent = "Loading details…"; results.hidden = true;
+    try {
+      const r = await tmdbDetails(id);
+      f.title.value = r.title; f.year.value = r.year || ""; f.director.value = r.director; f.runtime.value = r.runtime || "";
+      f.genres.value = r.genres.join(", "); f.synopsis.value = r.synopsis;
+      sel.clear(); r.services.forEach(s => sel.add(s)); chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(sel.has(b.textContent))));
+      rent.checked = r.rentBuy; Object.assign(extra, { tmdbId: r.tmdbId, posterPath: r.posterPath, checked: today() });
+      msg.textContent = r.services.length ? "On " + r.services.join(", ") + " in " + state.region + ". Review, then save." : "Details filled in. No streaming service found in " + state.region + ".";
+    } catch (e) { msg.textContent = "Couldn't load details. Try again or fill them in by hand."; }
+  };
+  const searchBtn = h("button", { class: "btn", type: "button" }, "Search films");
+  searchBtn.onclick = async () => {
+    const t = f.title.value.trim(); if (!t) { msg.textContent = "Type a title first."; f.title.focus(); return; }
+    searchBtn.disabled = true; msg.textContent = "Searching…";
+    try {
+      const s = await tmdb("/search/movie", { query: t, year: f.year.value.trim() });
+      const rs = (s.results || []).slice(0, 6);
+      msg.textContent = rs.length ? "Pick the right film." : "No matches. Try fewer words, or fill the details in by hand.";
+      results.replaceChildren(...rs.map(r => h("li", {}, h("button", { type: "button", onclick: () => pick(r.id) },
+        r.poster_path ? h("img", { src: IMG + "w92" + r.poster_path, alt: "" }) : h("span", { class: "nopic" }),
+        h("span", {}, h("b", { text: r.title }), h("small", { text: [(r.release_date || "").slice(0, 4), r.overview || ""].filter(Boolean).join(" · ") }))))));
+      results.hidden = !rs.length;
+    } catch (e) { msg.textContent = "Search failed. Check your TMDB key in config.js."; }
+    finally { searchBtn.disabled = false; }
+  };
+  const form = h("form", { class: "ed", onsubmit: async e => {
+    e.preventDefault();
+    const title = f.title.value.trim(); if (!title) { msg.textContent = "A title is required."; f.title.focus(); return; }
+    const id = m ? m.id : "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const out = { title, year: parseInt(f.year.value, 10) || 0, director: f.director.value.trim(), runtime: parseInt(f.runtime.value, 10) || 0,
+      genres: f.genres.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 5), synopsis: f.synopsis.value.trim(), notes: f.notes.value.trim(),
+      services: SERVICES.filter(s => sel.has(s)), rentBuy: rent.checked, checked: extra.checked || d.checked || "",
+      posterPath: extra.posterPath != null ? extra.posterPath : d.posterPath || "", tmdbId: extra.tmdbId || d.tmdbId || 0 };
+    if (!m) Object.assign(out, { next: false, watched: "", rating: 0, added: Date.now() });
+    ed.close(); await patchMovie(id, out);
+  } },
+    h("h2", { text: m ? "Edit movie" : "Add a movie" }),
+    h("div", { class: "two" }, inp("title", "Title", "text", d.title, { required: true, autocomplete: "off" }), inp("year", "Year (narrows the search)", "number", d.year || "", { min: 1888, max: 2100 })),
+    TMDB_API_KEY ? h("div", { class: "row" }, searchBtn) : h("p", { class: "msg", text: "Add a TMDB key in config.js to search for films, posters and streaming services." }),
+    msg, results,
+    h("div", { class: "two" }, inp("director", "Director", "text", d.director), inp("runtime", "Runtime in minutes", "number", d.runtime || "", { min: 1, max: 600 })),
+    inp("genres", "Genres, separated by commas", "text", (d.genres || []).join(", ")),
+    h("div", { class: "field" }, h("label", { for: "ed-synopsis", text: "Synopsis" }), f.synopsis),
+    h("div", { class: "field" }, h("span", { class: "lab", text: "Streaming on" }), chips, h("label", { class: "toggle", for: "ed-rent" }, rent, "Also available to rent or buy")),
+    h("div", { class: "field" }, h("label", { for: "ed-notes", text: "Your note" }), f.notes),
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, m ? "Save changes" : "Add to list")));
+  ed.append(form);
+  ed.showModal();
+  f.title.focus();
+}
+
+/* ---------- start ---------- */
+if (!configured) { showGate(); }
+else {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app); db = getFirestore(app);
+  showGate("Loading…");
+  onAuthStateChanged(auth, user => {
+    if (user) { uid = user.uid; build(); startSync(); }
+    else { stopSync(); uid = null; showGate(); }
+  });
+}
