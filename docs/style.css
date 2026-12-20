@@ -165,3 +165,5 @@ h1.sec,h2.sec{font:700 1.2rem/1.3 var(--display);margin:0}
 
 a.chip{color:inherit;text-decoration:none}
 a.chip:hover,a.chip:focus-visible{border-color:var(--accent);color:var(--accent)}
+
+.pill.newtag{color:var(--good);border-color:var(--good)}

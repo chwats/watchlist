@@ -91,7 +91,7 @@ function startSync() {
     else if (el.disc && prefs.view === "disc" && disc.f.svc === "__mine" && JSON.stringify(state.myServices) !== prevMine) runDiscover(true);
   }, () => toast("Couldn't load your settings."));
   unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
-    state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
+    state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
     got.movies = true; maybeAuto();
     if (el.list) update();
   }, () => toast("Couldn't load your films. Check the Firestore rules."));
@@ -214,7 +214,7 @@ function card(m) {
       else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
   return h("article", { class: "card" }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
     h("div", { class: "info" },
-      h("div", {}, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
+      h("div", {}, newTagRow(m), h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       ratingsRow(m.tmdbId),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
       m.synopsis ? h("p", { class: "syn", text: m.synopsis }) : null,
@@ -227,6 +227,20 @@ function renderList() {
   el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? "No films match. Clear the search or turn off the services filter." : "Your list is empty. Add a film you want to see.")]));
 }
 
+
+/* "New on <service>": set when a re-check finds a service the film wasn't on before. Kept for 14 days. */
+const NEW_DAYS = 14;
+const newOnList = m => (m.newOn || []).map(x => String(x).split("|")).filter(([sv, d]) => (m.services || []).includes(sv) && d && Date.now() - new Date(d + "T00:00:00").getTime() < NEW_DAYS * 864e5);
+function availPatch(m, r) {
+  const keep = newOnList(m).map(([sv, d]) => sv + "|" + d), have = new Set(keep.map(x => x.split("|")[0]));
+  if (m.checked && m.region === state.region) for (const sv of r.services) if (!(m.services || []).includes(sv) && !have.has(sv)) keep.push(sv + "|" + today());
+  return { services: r.services, rentBuy: r.rentBuy, checked: today(), newOn: keep };
+}
+function newTagRow(m) {
+  if (m.watched) return null;
+  const l = newOnList(m); if (!l.length) return null;
+  return h("div", { class: "chips" }, l.map(([sv]) => h("span", { class: "pill newtag", text: "New on " + sv })));
+}
 
 /* ---------- automatic availability refresh ----------
    Uses TMDB only (never OMDb). At most MAX_AUTO films per page load, each at most once every 3 days
@@ -241,14 +255,14 @@ async function autoRefresh() {
     .sort((a, b) => (a.checked || "").localeCompare(b.checked || "")).slice(0, MAX_AUTO);
   due.forEach(m => enqueue(async () => {
     const r = providersFrom({ "watch/providers": await tmdb("/movie/" + m.tmdbId + "/watch/providers") });
-    await patchMovie(m.id, { services: r.services, rentBuy: r.rentBuy, checked: today() });
+    await patchMovie(m.id, availPatch(m, r));
   }));
 }
 function syncLocalAvail(d) {
   const l = findLocal(detailRef); if (!l || l.watched || !l.tmdbId) return;
   const r = providersFrom(d), same = JSON.stringify([...l.services].sort()) === JSON.stringify([...r.services].sort()) && !!l.rentBuy === r.rentBuy;
   if (same && l.checked === today() && l.region === state.region) return;
-  patchMovie(l.id, { services: r.services, rentBuy: r.rentBuy, checked: today() });
+  patchMovie(l.id, availPatch(l, r));
 }
 
 /* ---------- shared helpers for watched buttons ---------- */
@@ -582,7 +596,7 @@ function renderDetail() {
     d.backdrop_path ? h("img", { class: "dbanner", src: IMG + "w780" + d.backdrop_path, alt: "" }) : null,
     h("div", { class: "dhead" }, d.poster_path ? h("img", { class: "poster-img", src: IMG + "w342" + d.poster_path, alt: "" }) : poster({ title: d.title, year }),
       h("div", { class: "info" },
-        h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
+        local ? newTagRow(local) : null, h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
         h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null].filter(Boolean).join(" · ") }),
         ratingsBox(d),
         (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
