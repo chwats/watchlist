@@ -229,9 +229,9 @@ function renderList() {
 
 
 /* ---------- automatic availability refresh ----------
-   Uses TMDB only (never OMDb). At most MAX_AUTO films per page load, each at most once a week
+   Uses TMDB only (never OMDb). At most MAX_AUTO films per page load, each at most once every 3 days
    (or when your country changes), one light request per film, a few at a time. */
-const STALE_MS = 7 * 864e5, MAX_AUTO = 20;
+const STALE_MS = 3 * 864e5, MAX_AUTO = 20;
 const got = { movies: false, settings: false };
 let autoRan = false;
 function maybeAuto() { if (autoRan || !got.movies || !got.settings || !TMDB_API_KEY) return; autoRan = true; autoRefresh(); }
