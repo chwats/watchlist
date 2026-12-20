@@ -3,10 +3,10 @@
 // - A TMDB v3 API key is read-only. Leave it empty to add films by hand without search.
 
 export const firebaseConfig = {
-  apiKey: "YOUR_FIREBASE_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyAVjTn1Fy_sNL-M3N4EkWuA9PACTaRNjeA",
+  authDomain: "watchlist-hub.firebaseapp.com",
+  projectId: "watchlist-hub",
+  appId: "1:853366900722:web:a05f93b17559033ed38d6b"
 };
 
 export const TMDB_API_KEY = "";
