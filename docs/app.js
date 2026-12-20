@@ -236,7 +236,7 @@ function card(m) {
     h("div", { class: "info" },
       h("div", {}, m.next && !m.watched ? h("span", { class: "pill", text: "Up next" }) : null, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       ratingsRow(m.tmdbId),
-      (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("span", { class: "chip", text: g }))) : null,
+      (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
       m.synopsis ? h("p", { class: "syn", text: m.synopsis }) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
       m.watched ? h("div", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(m.watched) }), stars(m)) : null,
@@ -469,13 +469,28 @@ const findLocal = r => r && (r.localId ? state.movies.find(x => x.id === r.local
 function route() {
   if (!el.list) return;
   const m = /^#m\/(\d+)$/.exec(location.hash), l = /^#l\/([\w-]+)$/.exec(location.hash);
-  if (m) showDetail({ tmdbId: Number(m[1]) }); else if (l) showDetail({ localId: l[1] });
+  const g = /^#g\/(.+)$/.exec(location.hash);
+  if (g) { let name = g[1]; try { name = decodeURIComponent(name); } catch (e) {} history.replaceState(null, "", location.pathname + location.search); showGenre(name); }
+  else if (m) showDetail({ tmdbId: Number(m[1]) }); else if (l) showDetail({ localId: l[1] });
   else setView(prefs.view === "disc" ? "disc" : "list");
 }
 window.addEventListener("hashchange", () => { inAppNav = true; route(); });
 function goBack() {
   if (inAppNav) history.back();
   else { history.replaceState(null, "", location.pathname + location.search); route(); }
+}
+async function showGenre(name) {
+  window.scrollTo(0, 0);
+  if (!TMDB_API_KEY) { setView("disc"); return; }
+  await loadGenres();
+  const g = (disc.genres || []).find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (!g) { toast("Couldn't find the genre " + name + "."); setView("disc"); return; }
+  disc.f = { genre: String(g.id), from: "", to: "", svc: "", sort: "popularity.desc" };
+  el.dGenre.value = disc.f.genre;
+  [["#d-from", ""], ["#d-to", ""], ["#d-svc", ""], ["#d-sort", "popularity.desc"]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
+  const wasStarted = disc.started;
+  setView("disc");
+  if (wasStarted) runDiscover(true);
 }
 async function showDetail(ref) {
   setView("detail"); window.scrollTo(0, 0);
@@ -568,7 +583,7 @@ function renderDetail() {
         h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
         h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null].filter(Boolean).join(" · ") }),
         ratingsBox(d),
-        (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("span", { class: "chip", text: g.name }))) : null,
+        (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
         d.overview ? h("p", { text: d.overview }) : null,
         dir ? h("p", { class: "meta" }, "Directed by ", h("b", { text: dir })) : null,
         writers ? h("p", { class: "meta" }, "Written by ", h("b", { text: writers })) : null,
