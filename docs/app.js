@@ -136,7 +136,7 @@ const signIn = async () => {
 function requireAuth(what) {
   if (uid) return true;
   const ed = $("#editor");
-  ed.replaceChildren(h("div", { class: "stack" }, h("h2", { text: "Sign in to " + what }),
+  ed.replaceChildren(h("div", { class: "ed stack" }, h("h2", { text: "Sign in to " + what }),
     h("p", { text: "Browsing is open to everyone. A free Google sign-in lets you keep a watchlist, log what you've watched and make lists." }),
     h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Not now"),
       h("button", { class: "btn primary", type: "button", onclick: () => { ed.close(); signIn(); } }, "Sign in with Google"))));
