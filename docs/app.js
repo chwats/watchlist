@@ -165,12 +165,11 @@ const seen = () => scoped().filter(m => m.watched);
 function update() { if (!el.list) return; renderListBar(); renderStats(); renderServices(); renderTabs(); renderList(); renderNewBadge(); if (prefs.view === "new") renderNew(); if (prefs.view === "disc") renderDisc(); if (detailRef && !el.detail.hidden && (detailData || !detailRef.tmdbId)) renderDetail(); }
 const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd", { text: v }));
 function renderStats() {
-  const q = queue(), mins = q.reduce((a, m) => a + (m.runtime || 0), 0), yr = String(new Date().getFullYear());
+  const q = queue();
   const ln = scoped().length; const cl = state.lists.find(l => l.id === prefs.list);
   el.sub.textContent = ln ? ln + (ln === 1 ? " film" : " films") + (cl ? " in " + cl.name : " on your list") : cl ? "Nothing in " + cl.name + " yet" : "Nothing here yet";
-  el.stats.replaceChildren(stat("To watch", String(q.length)), stat("Queue length", (mins / 60).toFixed(1) + " h"),
-    stat("On my services", state.myServices.length ? String(q.filter(onMine).length) : "Set services"),
-    stat("Watched in " + yr, String(seen().filter(m => (m.watched || "").startsWith(yr)).length)));
+  el.stats.replaceChildren(stat("To watch", String(q.length)),
+    stat("On my services", state.myServices.length ? String(q.filter(onMine).length) : "Set services"));
 }
 function renderServices() {
   el.chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(state.myServices.includes(b.dataset.s))));
