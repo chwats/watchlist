@@ -127,7 +127,7 @@ async function saveSettings(patch) {
 function startSync() {
   unsubSettings = onSnapshot(userDoc(), s => applySettings(s.exists() ? s.data() : {}), () => toast("Couldn't load your settings."));
   unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
-    state.movies = snap.docs.map(d => { const o = Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }); o.wl = o.wl === undefined ? !o.watched : !!o.wl; return o; }); // wl = on the watchlist; watched is separate, a film can be both
+    state.movies = snap.docs.map(d => { const o = Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }); o.wl = o.wl === undefined ? !o.watched : !!o.wl; o.services = (o.services || []).filter(s => !isAddon(s)); return o; }); // wl = on the watchlist; watched is separate, a film can be both
     got.movies = true; maybeAuto();
     if (el.list) update();
   }, () => toast("Couldn't load your films. Check the Firestore rules."));
