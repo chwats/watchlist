@@ -169,7 +169,7 @@ function build() {
   const NAV_ICONS = { home: "M12 3 2 12h3v8h5v-6h4v6h5v-8h3z", list: "M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z",
     disc: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
     new: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z" };
-  el.tabs = h("div", { class: "tabs", role: "group", "aria-label": "Show" }, [["queue", "To watch"], ["seen", "Watched"], ["all", "All"]].map(([k, l]) =>
+  el.tabs = h("div", { class: "tabs", role: "group", "aria-label": "Show" }, [["queue", "To watch"], ["seen", "Watched"]].map(([k, l]) =>
     h("button", { type: "button", "data-t": k, onclick: () => { prefs.tab = k; savePrefs(); update(); } }, l, h("span", { class: "n" }))));
   el.q = h("input", { type: "text", id: "q", class: "grow", placeholder: "Search title, director or genre", "aria-label": "Search", value: prefs.q,
     oninput: e => { prefs.q = e.target.value; savePrefs(); renderList(); } });
@@ -224,6 +224,7 @@ function renderServices() {
 }
 function renderTabs() {
   const c = { queue: queue().length, seen: seen().length, all: scoped().length };
+  if (prefs.tab !== "seen") prefs.tab = "queue";
   el.tabs.querySelectorAll("button").forEach(b => { b.setAttribute("aria-pressed", String(prefs.tab === b.dataset.t)); b.querySelector(".n").textContent = c[b.dataset.t]; });
 }
 function visible() {
