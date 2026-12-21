@@ -560,7 +560,7 @@ function dcard(it) {
       ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
         : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { if (!requireAuth("log what you've watched")) return; ratingOpen = key; renderDisc(); } }, "Mark watched"));
   }
-  actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, withIcon(inList ? "Lists" : "Add to list")));
+  if (inList) actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, withIcon("Lists")));
   return h("article", { class: "card" + (watched ? " seen" : ""), "data-tmdb": it.id },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
@@ -807,7 +807,7 @@ function renderDetail() {
         : h("button", { class: "btn primary", type: "button", onclick: () => { ratingOpen = local.id; update(); } }, "Mark watched"));
     else acts.append(h("span", { class: "seen-line" }, watchedBtn(local, true), stars(local)));
   }
-  acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, withIcon(local ? "Lists" : "Add to list")));
+  if (local) acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, withIcon("Lists")));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(playIcon(), "Watch trailer")));
   const similar = ((d.similar && d.similar.results) || []).filter(x => x.poster_path).slice(0, 8);
   fill(box, backBtn(),
@@ -882,12 +882,13 @@ function openListDialog(list) {
       h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, list ? "Save" : "Create list")))));
   ed.showModal(); name.focus();
 }
+const sortedLists = () => state.lists.slice().sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base" }));
 function openListPicker(o) {
   if (!requireAuth("make lists")) return;
   const ed = $("#editor"); ed.replaceChildren();
   const sel = new Set(o.local && o.local.lists || []);
   const box = h("div", { class: "checks" });
-  const draw = () => fill(box, state.lists.length ? state.lists.map(l => h("label", { class: "toggle" }, h("input", { type: "checkbox", checked: sel.has(l.id), onchange: e => { if (e.target.checked) sel.add(l.id); else sel.delete(l.id); } }), l.name))
+  const draw = () => fill(box, state.lists.length ? sortedLists().map(l => h("label", { class: "toggle" }, h("input", { type: "checkbox", checked: sel.has(l.id), onchange: e => { if (e.target.checked) sel.add(l.id); else sel.delete(l.id); } }), l.name))
     : h("p", { class: "msg", text: "You don't have any lists yet. Create one below." }));
   draw();
   const nn = h("input", { type: "text", id: "pl-new", placeholder: "New list name", maxlength: "40", autocomplete: "off" });
@@ -920,29 +921,22 @@ function chooseDestination(title) {
   return new Promise(resolve => {
     const ed = $("#editor"); ed.replaceChildren();
     let done = false;
-    const start = state.lists.some(l => l.id === prefs.list) ? prefs.list : state.lists.some(l => l.id === prefs.lastDest) ? prefs.lastDest : "";
-    const radio = (value, label, checked) => h("label", { class: "toggle" }, h("input", { type: "radio", name: "dest", value, checked }), label);
-    const newName = h("input", { type: "text", id: "dest-new", placeholder: "New list name", maxlength: "40", autocomplete: "off", disabled: true });
-    const newRadio = h("input", { type: "radio", name: "dest", value: "__new" });
-    const msg = h("p", { class: "msg", "aria-live": "polite" });
-    const group = h("div", { class: "checks", role: "radiogroup", "aria-label": "Where to add it" },
-      radio("", "Main list only", start === ""), state.lists.map(l => radio(l.id, l.name, l.id === start)),
-      h("label", { class: "toggle" }, newRadio, "New list…"), newName);
-    group.addEventListener("change", () => { const isNew = newRadio.checked; newName.disabled = !isNew; if (isNew) newName.focus(); });
-    const form = h("form", { class: "ed", onsubmit: e => {
-      e.preventDefault();
-      const v = group.querySelector('input[name="dest"]:checked').value;
-      let id = v;
-      if (v === "__new") {
-        const nm = newName.value.trim(); if (!nm) { msg.textContent = "Name the new list first."; newName.focus(); return; }
-        let l = state.lists.find(x => x.name.toLowerCase() === nm.toLowerCase());
-        if (!l) { l = { id: newListId(), name: nm }; state.lists = [...state.lists, l]; saveSettings({ lists: state.lists }); update(); }
-        id = l.id;
-      }
-      prefs.lastDest = id; savePrefs(); done = true; ed.close(); resolve(id ? [id] : []);
-    } }, h("h2", { text: "Add " + title }), h("p", { class: "msg", text: "Every film you add is on your main list. Pick a list to file it under as well." }), group, msg,
-      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Add")));
-    ed.append(form);
+    const sel = new Set(state.lists.some(l => l.id === prefs.list) ? [prefs.list] : []);
+    const box = h("div", { class: "checks" });
+    const draw = () => fill(box, sortedLists().map(l => h("label", { class: "toggle" }, h("input", { type: "checkbox", checked: sel.has(l.id), onchange: e => { if (e.target.checked) sel.add(l.id); else sel.delete(l.id); } }), l.name)));
+    draw();
+    const nn = h("input", { type: "text", id: "dest-new", placeholder: "New list name", maxlength: "40", autocomplete: "off" });
+    const add = () => {
+      const v = nn.value.trim(); if (!v) return;
+      let l = state.lists.find(x => x.name.toLowerCase() === v.toLowerCase());
+      if (!l) { l = { id: newListId(), name: v }; state.lists = [...state.lists, l]; saveSettings({ lists: state.lists }); update(); }
+      sel.add(l.id); nn.value = ""; draw();
+    };
+    nn.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+    ed.append(h("form", { class: "ed", onsubmit: e => { e.preventDefault(); add(); done = true; ed.close(); resolve([...sel]); } },
+      h("h2", { text: "Add " + title + " to your watchlist" }), h("p", { class: "msg", text: "Optionally file it under one or more lists too." }), box,
+      h("div", { class: "row" }, h("div", { class: "field", style: "flex:1 1 180px" }, h("label", { for: "dest-new", text: "Create a list" }), nn), h("button", { class: "btn", type: "button", style: "align-self:flex-end", onclick: add }, "Add list")),
+      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Add to watchlist"))));
     ed.addEventListener("close", () => { if (!done) resolve(null); }, { once: true });
     ed.showModal();
   });
@@ -1063,7 +1057,7 @@ function popBody(d) {
       : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
     watched ? null
       : h("button", { class: "btn small", type: "button", onclick: act(() => markWatchedFromDiscover(it, 0)) }, "✓ Watched"),
-    h("button", { class: "btn small", type: "button", onclick: act(() => openListPicker({ local, tmdbId: id, title })) }, withIcon(local ? "Lists" : "List")),
+    local ? h("button", { class: "btn small", type: "button", onclick: act(() => openListPicker({ local, tmdbId: id, title })) }, withIcon("Lists")) : null,
     trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", title: "Watch trailer", "aria-label": "Watch trailer" }, "▶") : null,
     null);
   const art = d.backdrop_path ? h("img", { class: "pback", src: IMG + "w780" + d.backdrop_path, alt: "" }) : d.poster_path ? h("img", { class: "pback", src: IMG + "w342" + d.poster_path, alt: "" }) : h("div", { class: "pback" });
