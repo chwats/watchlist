@@ -1090,7 +1090,7 @@ function schedClose() { clearTimeout(pop.close); pop.close = setTimeout(closePop
 document.addEventListener("mouseover", e => {
   if (!(e.target instanceof Element)) return;
   if (pop.el && pop.el.contains(e.target)) { clearTimeout(pop.close); return; }
-  const a = e.target.closest("[data-tmdb]");
+  const th = e.target.closest(".plink"), a = th && th.closest("[data-tmdb]"); // only the poster opens it
   if (!a) { clearTimeout(pop.open); if (pop.anchor) schedClose(); return; }
   clearTimeout(pop.close);
   if (a === pop.anchor) return;
