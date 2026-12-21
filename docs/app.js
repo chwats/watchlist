@@ -511,7 +511,7 @@ const VIEW_HASH = { list: "#watchlist", new: "#new" }; // Home has no hash; Disc
 function discHash() {
   if (disc.person) return "#p/" + disc.person.id + "/" + disc.person.role + "/" + encodeURIComponent(disc.person.name);
   const p = new URLSearchParams();
-  for (const k of ["genre", "from", "to", "svc", "cert", "imdb", "sort"]) { const v = disc.f[k]; if (v && v !== "__mine" && !(k === "sort" && v === "popularity.desc")) p.set(k, v); }
+  for (const k of ["genre", "from", "to", "svc", "cert", "imdb", "sort"]) { const v = disc.f[k]; if (v && !(k === "sort" && v === "popularity.desc")) p.set(k, k === "svc" && v === "__mine" ? "mine" : v); }
   const s = p.toString(); return "#d" + (s ? "?" + s : "");
 }
 function syncDiscUrl() {
@@ -523,7 +523,7 @@ function discFromHash(q) {
   const p = new URLSearchParams(q), f = {};
   if (/^\d+$/.test(p.get("genre") || "")) f.genre = p.get("genre");
   for (const k of ["from", "to"]) if (/^\d{4}$/.test(p.get(k) || "")) f[k] = p.get(k);
-  if (SERVICES.includes(p.get("svc"))) f.svc = p.get("svc");
+  if (SERVICES.includes(p.get("svc"))) f.svc = p.get("svc"); else if (p.get("svc") === "mine") f.svc = "__mine";
   if (/^[\w-]{1,10}$/.test(p.get("cert") || "")) f.cert = p.get("cert");
   if (["6", "6.5", "7", "7.5", "8", "8.5"].includes(p.get("imdb"))) f.imdb = p.get("imdb");
   if (["vote_average.desc", "primary_release_date.desc"].includes(p.get("sort"))) f.sort = p.get("sort");
@@ -564,7 +564,7 @@ async function loadProviders() {
   const map = {};
   try {
     const p = await tmdb("/watch/providers/movie", { watch_region: state.region, language: "en-US" });
-    for (const x of p.results || []) { const n = canon(x.provider_name); if (SERVICES.includes(n)) (map[n] = map[n] || []).push(x.provider_id); }
+    for (const x of p.results || []) { const n = canon(x.provider_name); if (SERVICES.includes(n) && !/ (Amazon|Apple TV|Roku|Hulu|YouTube Premium|Prime Video) ?(Premium )?Channel/i.test(x.provider_name)) (map[n] = map[n] || []).push(x.provider_id); }
   } catch (e) {}
   for (const [n, ids] of Object.entries(FALLBACK_IDS)) if (!map[n]) map[n] = ids.slice();
   disc.providers = map; disc.providerRegion = state.region;
