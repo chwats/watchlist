@@ -263,7 +263,7 @@ function card(m) {
       listChips(m),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
-      m.watched ? h("div", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(m.watched) }), stars(m)) : null,
+      m.watched ? h("div", { class: "seen-line" }, h("span", { text: "Watched" }), stars(m)) : null,
       avail, actions));
 }
 function renderList() {
@@ -553,7 +553,7 @@ function dcard(it) {
   const metaEl = h("div", { class: "meta" }); lazyMeta(it.id, year, metaEl, langName(it.original_language));
   const gnames = (it.genre_ids || []).map(id => (disc.genres || []).find(g => g.id === id)).filter(Boolean).slice(0, 3);
   const actions = h("div", { class: "actions" });
-  if (watched) actions.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))),
+  if (watched) actions.append(h("span", { class: "seen-line" }, h("span", { text: "Watched" }), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))),
     h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Unwatch"));
   else {
     actions.append(inList ? onListPill() : h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "Add to watchlist"),
@@ -805,7 +805,7 @@ function renderDetail() {
     if (!local.watched) acts.append(
       ratingOpen === local.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(local), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(local.id, { watched: today() }); update(); } }, "Skip rating"))
         : h("button", { class: "btn primary", type: "button", onclick: () => { ratingOpen = local.id; update(); } }, "Mark watched"));
-    else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), stars(local)),
+    else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched" }), stars(local)),
       h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Back to queue"));
   }
   acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, withIcon(local ? "Lists" : "Add to list")));
