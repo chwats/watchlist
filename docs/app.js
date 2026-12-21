@@ -40,7 +40,6 @@ const bookmark = () => { const s = document.createElementNS("http://www.w3.org/2
 const svgIcon = (d, size) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", size || "14"); s.setAttribute("height", size || "14"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "ico");
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); p.setAttribute("fill", "currentColor"); s.append(p); return s; };
 const playIcon = () => svgIcon("M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z");
-const screenIcon = () => svgIcon("M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5.5l1.5 2.5H8L9.5 18H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v10h16V6H4z");
 const withIcon0 = (ic, label) => [ic, label];
 const withIcon = label => [bookmark(), label];
 const fmtVotes = v => { const n = parseInt(String(v || "").replace(/\D/g, ""), 10); if (!n) return ""; return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); };
@@ -54,7 +53,6 @@ const langName = code => {
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code.toUpperCase(); } catch (e) { return code.toUpperCase(); }
 };
 const hue = t => { let x = 0; for (const c of t) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
-const jwUrl = title => "https://www.justwatch.com/" + (state.region === "GB" ? "uk" : state.region.toLowerCase()) + "/search?q=" + encodeURIComponent(title);
 
 /* ---------- TMDB (posters, details, JustWatch-sourced availability) ---------- */
 async function tmdb(path, params = {}) {
@@ -229,7 +227,6 @@ function card(m) {
   else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
   actions.append(
     h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local: m, title: m.title }) }, withIcon("Lists")),
-    h("a", { class: "btn small", href: jwUrl(m.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(screenIcon(), "JustWatch")),
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
       else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
@@ -294,9 +291,9 @@ async function openDiscover(f) {
   const hadPerson = !!disc.person; disc.person = null;
   window.scrollTo(0, 0);
   await loadGenres();
-  disc.f = Object.assign({ genre: "", from: "", to: "", svc: "", sort: "popularity.desc" }, f);
+  disc.f = Object.assign({ genre: "", from: "", to: "", svc: "", cert: "", sort: "popularity.desc" }, f);
   el.dGenre.value = disc.f.genre;
-  [["#d-from", disc.f.from], ["#d-to", disc.f.to], ["#d-svc", disc.f.svc], ["#d-sort", disc.f.sort]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
+  [["#d-from", disc.f.from], ["#d-to", disc.f.to], ["#d-svc", disc.f.svc], ["#d-cert", disc.f.cert], ["#d-sort", disc.f.sort]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
   const wasStarted = disc.started;
   setView("disc");
   if (wasStarted || hadPerson) runDiscover(true);
@@ -403,7 +400,7 @@ async function markWatchedFromDiscover(it, rating) {
 
 /* ---------- discover (browse by year, genre, streaming service) ---------- */
 const disc = { auto: 0, genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
-  f: { genre: "", from: "", to: "", svc: "", sort: "popularity.desc" } };
+  f: { genre: "", from: "", to: "", svc: "", cert: "", sort: "popularity.desc" } };
 function setView(v) {
   if (v !== "detail") { prefs.view = v; savePrefs(); detailRef = null; detailData = null; }
   $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail"; el.newv.hidden = v !== "new"; el.home.hidden = v !== "home";
@@ -422,6 +419,11 @@ async function loadGenres() {
   if (!disc.genres) { try { disc.genres = (await tmdb("/genre/movie/list", { language: "en-US" })).genres || []; } catch (e) { disc.genres = []; } }
   el.dGenre.replaceChildren(h("option", { value: "", text: "Any genre" }), ...disc.genres.map(g => h("option", { value: g.id, text: g.name })));
   el.dGenre.value = disc.f.genre;
+  if (!disc.certs) { try { disc.certs = (await tmdb("/certification/movie/list")).certifications || {}; } catch (e) { disc.certs = {}; } }
+  const list = (disc.certs[state.region] || []).slice().sort((x, y) => x.order - y.order).map(c => c.certification).filter(Boolean);
+  if (disc.f.cert && !list.includes(disc.f.cert)) disc.f.cert = "";
+  el.dCert.replaceChildren(h("option", { value: "", text: "Any rating" }), ...list.map(c => h("option", { value: c, text: c })));
+  el.dCert.value = disc.f.cert || "";
 }
 /* TMDB provider ids, used if the live list can't be loaded */
 const FALLBACK_IDS = { "Netflix": [8], "Prime Video": [9], "Disney+": [337], "Hulu": [15], "HBO Max": [1899, 384], "Apple TV+": [350], "Paramount+": [531],
@@ -446,6 +448,7 @@ async function runDiscover(reset) {
   if (f.sort === "vote_average.desc") q["vote_count.gte"] = "500";
   if (f.sort === "primary_release_date.desc") q["vote_count.gte"] = "10";
   if (f.genre) q.with_genres = f.genre;
+  if (f.cert) { q.certification_country = state.region; q.certification = f.cert; }
   if (f.from) q["primary_release_date.gte"] = f.from + "-01-01";
   if (f.to) q["primary_release_date.lte"] = f.to + "-12-31"; else if (f.sort === "primary_release_date.desc") q["primary_release_date.lte"] = today();
   if (f.svc) {
@@ -467,15 +470,17 @@ function discoverView() {
   let timer;
   const yr = (id, label, key) => h("div", { class: "field" }, h("label", { for: id, text: label }),
     h("input", { type: "number", id, min: 1900, max: 2100, placeholder: "Any", oninput: e => { clearTimeout(timer); const v = e.target.value.trim(); timer = setTimeout(() => { if (v === "" || /^\d{4}$/.test(v)) { disc.f[key] = v; runDiscover(true); } }, 600); } }));
+  const sortField = sel("d-sort", "Sort by", [["popularity.desc", "Most popular"], ["vote_average.desc", "Highest rated"], ["primary_release_date.desc", "Newest"]], "sort");
+  const certField = sel("d-cert", "Age rating", [["", "Any rating"]], "cert"); el.dCert = certField.querySelector("select");
   const genreField = sel("d-genre", "Genre", [["", "Any genre"]], "genre"); el.dGenre = genreField.querySelector("select");
   const hide = h("input", { type: "checkbox", id: "d-hide", checked: prefs.hideWatched, onchange: e => { prefs.hideWatched = e.target.checked; savePrefs(); disc.auto = 0; renderDisc(); } });
   el.dPerson = h("div", { class: "personbar", hidden: true }); el.dGrid = h("div", { class: "grid" }); el.dMsg = h("p", { class: "msg", "aria-live": "polite" });
   el.dMore = h("button", { class: "btn", type: "button", onclick: () => { disc.auto = 0; runDiscover(false); } }, "Load more");
   return h("div", { class: "stack", hidden: true },
-    el.dPerson, el.dFilters = h("div", { class: "filters" }, genreField, yr("d-from", "From year", "from"), yr("d-to", "To year", "to"),
+    el.dFilters = h("div", { class: "filters" }, genreField, yr("d-from", "From year", "from"), yr("d-to", "To year", "to"),
       sel("d-svc", "Streaming on", [["", "Anywhere"], ["__mine", "My services"], ...SERVICES.map(s => [s, s])], "svc"),
-      sel("d-sort", "Sort by", [["popularity.desc", "Most popular"], ["vote_average.desc", "Highest rated"], ["primary_release_date.desc", "Newest"]], "sort")),
-    h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
+      certField),
+    h("div", { class: "discbar" }, h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), el.dSort = sortField), el.dPerson, el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
 }
 /* year · age rating · runtime for a Discover card; the last two need one extra TMDB lookup, done lazily and remembered for 30 days */
 function lazyMeta(id, year, node, lang) {
@@ -504,8 +509,7 @@ function dcard(it) {
       ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
         : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { ratingOpen = key; renderDisc(); } }, "Mark watched"));
   }
-  actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, withIcon(inList ? "Lists" : "Add to list")),
-    h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(screenIcon(), "JustWatch")));
+  actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, withIcon(inList ? "Lists" : "Add to list")));
   return h("article", { class: "card" + (watched ? " seen" : ""), "data-tmdb": it.id },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
@@ -517,7 +521,7 @@ function dcard(it) {
 function renderDisc() {
   if (!el.dGrid) return;
   if (!TMDB_API_KEY) { el.dMsg.textContent = "Browsing needs a TMDB key in config.js."; el.dGrid.replaceChildren(); el.dMore.hidden = true; return; }
-  el.dFilters.hidden = !!disc.person; el.dPerson.hidden = !disc.person;
+  el.dFilters.hidden = !!disc.person; el.dSort.hidden = !!disc.person; el.dPerson.hidden = !disc.person;
   if (disc.person) el.dPerson.replaceChildren(h("span", {}, (ROLES[disc.person.role]) + " ", h("b", { text: disc.person.name })), h("button", { class: "btn small", type: "button", onclick: () => { disc.person = null; runDiscover(true); } }, "← Back to browse"));
   const shown = prefs.hideWatched ? disc.items.filter(it => !isWatched(it.id)) : disc.items, hidden = disc.items.length - shown.length;
   el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? disc.total.toLocaleString() + " films match" + (hidden ? " · " + hidden + " watched hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every film loaded so far is one you've watched." : "No films match these filters.") : "");
@@ -660,9 +664,9 @@ async function showGenre(name) {
   await loadGenres();
   const g = (disc.genres || []).find(x => x.name.toLowerCase() === name.toLowerCase());
   if (!g) { toast("Couldn't find the genre " + name + "."); setView("disc"); return; }
-  disc.f = { genre: String(g.id), from: "", to: "", svc: "", sort: "popularity.desc" };
+  disc.f = { genre: String(g.id), from: "", to: "", svc: "", cert: "", sort: "popularity.desc" };
   el.dGenre.value = disc.f.genre;
-  [["#d-from", ""], ["#d-to", ""], ["#d-svc", ""], ["#d-sort", "popularity.desc"]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
+  [["#d-from", ""], ["#d-to", ""], ["#d-svc", ""], ["#d-cert", ""], ["#d-sort", "popularity.desc"]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
   const wasStarted = disc.started;
   setView("disc");
   if (wasStarted) runDiscover(true);
@@ -752,7 +756,6 @@ function renderDetail() {
   }
   acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, withIcon(local ? "Lists" : "Add to list")));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(playIcon(), "Watch trailer")));
-  acts.append(h("a", { class: "btn", href: jwUrl(d.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(screenIcon(), "JustWatch")));
   const similar = ((d.similar && d.similar.results) || []).filter(x => x.poster_path).slice(0, 8);
   fill(box, backBtn(),
     d.backdrop_path ? h("img", { class: "dbanner", src: IMG + "w780" + d.backdrop_path, alt: "" }) : null,
