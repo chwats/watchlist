@@ -968,10 +968,10 @@ function popBody(d) {
     watched ? h("button", { class: "btn small", type: "button", onclick: act(() => patchMovie(local.id, { watched: "", rating: 0 })) }, "Unwatch")
       : h("button", { class: "btn small", type: "button", onclick: act(() => markWatchedFromDiscover(it, 0)) }, "✓ Watched"),
     h("button", { class: "btn small", type: "button", onclick: act(() => openListPicker({ local, tmdbId: id, title })) }, local ? "Lists" : "+ List"),
-    trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener" }, "▶ Trailer") : null,
-    h("a", { class: "btn small pmore", href: "#m/" + id, "aria-label": "More info about " + title, onclick: () => closePop() }, "More ›"));
+    trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", title: "Watch trailer", "aria-label": "Watch trailer" }, "▶") : null,
+    null);
   const art = d.backdrop_path ? h("img", { class: "pback", src: IMG + "w780" + d.backdrop_path, alt: "" }) : d.poster_path ? h("img", { class: "pback", src: IMG + "w342" + d.poster_path, alt: "" }) : h("div", { class: "pback" });
-  return [h("div", { class: "part" }, art, h("a", { class: "ptitle", href: "#m/" + id, onclick: () => closePop(), text: title })),
+  return [h("a", { class: "part", href: "#m/" + id, "aria-label": "Open " + title, onclick: () => closePop() }, art, h("span", { class: "ptitle", text: title })),
     h("div", { class: "pbody" }, acts,
       meta ? h("div", { class: "pmeta", text: meta }) : null,
       ratingsRow(id),
