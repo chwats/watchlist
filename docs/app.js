@@ -148,6 +148,51 @@ function requireAuth(what) {
   if (!ed.open) ed.showModal();
   return false;
 }
+/* search any movie by title (TMDB) and jump to its page */
+function globalSearch() {
+  if (!TMDB_API_KEY) return null;
+  const input = h("input", { type: "search", id: "gs", placeholder: "Search movies", autocomplete: "off", "aria-label": "Search movies", role: "combobox", "aria-expanded": "false", "aria-controls": "gs-list" });
+  const list = h("ul", { class: "gsresults", id: "gs-list", role: "listbox", hidden: true });
+  let timer, token = 0, items = [], active = -1;
+  const close = () => { list.hidden = true; active = -1; input.setAttribute("aria-expanded", "false"); };
+  const go = it => { close(); input.value = ""; items = []; input.blur(); location.hash = "#m/" + it.id; };
+  const mark = () => [...list.children].forEach((li, i) => li.classList.toggle("on", i === active));
+  const draw = msg => {
+    if (!items.length) { list.replaceChildren(h("li", { class: "gsmsg", text: msg || "No films found." })); }
+    else list.replaceChildren(...items.map((it, i) => {
+      const local = state.movies.find(m => m.tmdbId === it.id), year = (it.release_date || "").slice(0, 4);
+      return h("li", { role: "option", onmousedown: e => { e.preventDefault(); go(it); }, onmouseenter: () => { active = i; mark(); } },
+        it.poster_path ? h("img", { src: IMG + "w92" + it.poster_path, alt: "", loading: "lazy" }) : h("span", { class: "nopic" }),
+        h("span", { class: "gst" }, h("b", { text: it.title }), h("small", { text: [year || null, langName(it.original_language) || null, local ? (local.watched ? "Watched" : "On your list") : null].filter(Boolean).join(" · ") })));
+    }));
+    list.hidden = false; input.setAttribute("aria-expanded", "true"); active = -1;
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer); const q = input.value.trim(); const t = ++token;
+    if (q.length < 2) { close(); return; }
+    timer = setTimeout(async () => {
+      try { const r = await tmdb("/search/movie", { query: q, include_adult: "false", language: "en-US" }); if (t !== token) return; items = (r.results || []).slice(0, 8); draw(); }
+      catch (e) { if (t !== token) return; items = []; draw("Couldn't search right now."); }
+    }, 250);
+  });
+  input.addEventListener("keydown", e => {
+    if (e.key === "Escape") { close(); input.blur(); return; }
+    if (list.hidden || !items.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); active = (active + 1) % items.length; mark(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); active = (active - 1 + items.length) % items.length; mark(); }
+    else if (e.key === "Enter") { e.preventDefault(); go(items[active >= 0 ? active : 0]); }
+  });
+  input.addEventListener("focus", () => { if (items.length && input.value.trim().length >= 2) { list.hidden = false; input.setAttribute("aria-expanded", "true"); } });
+  input.addEventListener("blur", () => setTimeout(close, 120));
+  el.gs = input;
+  return h("div", { class: "gsearch", role: "search" }, svgIcon("M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z", "16"), input, list);
+}
+document.addEventListener("keydown", e => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || !el.gs) return;
+  const t = e.target; if (t instanceof Element && t.closest("input,textarea,select,[contenteditable]")) return;
+  const ed = $("#editor"); if (ed && ed.open) return;
+  e.preventDefault(); el.gs.focus();
+});
 function build() {
   const app = $("#app"); app.replaceChildren();
   el.sub = h("p", { class: "sub" });
@@ -192,6 +237,7 @@ function build() {
   const user = auth.currentUser;
   app.append(h("div", { class: "wrap" },
     h("header", { class: "top" }, h("div", {}, h("h1", {}, h("a", { class: "brand", href: location.pathname + location.search, title: "Go to the home page", onclick: e => { e.preventDefault(); goHome(); } }, h("img", { src: "favicon.svg", alt: "", width: "40", height: "40" }), h("span", { text: "Movie Watchlist" })))),
+      globalSearch(),
       h("div", { class: "row" }, uid ? [
         h("span", { class: "acct", text: user && (user.email || user.displayName) || "" }),
         h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out")]
