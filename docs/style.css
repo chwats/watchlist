@@ -222,3 +222,12 @@ a.part{display:block;text-decoration:none;color:#fff;cursor:pointer}
 .popover .ratings.compact{margin:0}
 .btn .ico{vertical-align:-2px;margin-right:6px}
 .pactions .btn .ico{margin-right:4px}
+
+.rbadge .rv{display:flex;align-items:baseline;gap:6px}
+.dhead .actions .pill{min-height:40px;padding:0 14px;font-size:.85rem}
+.pactions .pill{min-height:34px;padding:0 12px}
+.btn .ico{vertical-align:-2px;margin-right:6px}
+a.plink2{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
+a.plink2:hover,a.plink2:focus-visible{border-bottom-color:currentColor}
+.castcard b a{color:inherit}
+.personbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
