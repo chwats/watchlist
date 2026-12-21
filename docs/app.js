@@ -88,13 +88,26 @@ async function patchMovie(id, patch) {
   try { await setDoc(movieDoc(id), clean(patch), { merge: true }); }
   catch (e) { toast("Couldn't save that change. Check your connection and try again."); }
 }
+const GUEST_KEY = "wl-guest";
+const loadGuest = () => { try { return JSON.parse(localStorage.getItem(GUEST_KEY)) || {}; } catch (e) { return {}; } };
 async function saveSettings(patch) {
+  if (!uid) { // signed out: keep country and services in this browser only
+    const g = Object.assign(loadGuest(), clean(patch)); try { localStorage.setItem(GUEST_KEY, JSON.stringify(g)); } catch (e) {}
+    applySettings(g); return;
+  }
   try { await setDoc(userDoc(), patch, { merge: true }); }
   catch (e) { toast("Couldn't save your settings."); }
 }
 function startSync() {
-  unsubSettings = onSnapshot(userDoc(), s => {
-    const d = s.exists() ? s.data() : {};
+  unsubSettings = onSnapshot(userDoc(), s => applySettings(s.exists() ? s.data() : {}), () => toast("Couldn't load your settings."));
+  unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
+    state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
+    got.movies = true; maybeAuto();
+    if (el.list) update();
+  }, () => toast("Couldn't load your films. Check the Firestore rules."));
+}
+function applySettings(d) {
+  {
     const prevRegion = state.region, prevMine = JSON.stringify(state.myServices);
     state.region = d.region || "US"; state.myServices = Array.isArray(d.myServices) ? d.myServices : [];
     state.lists = Array.isArray(d.lists) ? d.lists.filter(l => l && l.id && l.name) : [];
@@ -103,12 +116,7 @@ function startSync() {
     if (el.list) update();
     if (el.disc && state.region !== prevRegion) { disc.providers = null; if (prefs.view === "disc") startDisc(); }
     else if (el.disc && prefs.view === "disc" && disc.f.svc === "__mine" && JSON.stringify(state.myServices) !== prevMine) runDiscover(true);
-  }, () => toast("Couldn't load your settings."));
-  unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
-    state.movies = snap.docs.map(d => Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }));
-    got.movies = true; maybeAuto();
-    if (el.list) update();
-  }, () => toast("Couldn't load your films. Check the Firestore rules."));
+  }
 }
 function stopSync() { got.movies = got.settings = false; autoRan = false; if (unsubMovies) unsubMovies(); if (unsubSettings) unsubSettings(); unsubMovies = unsubSettings = null; state.movies = []; }
 
@@ -121,6 +129,19 @@ function showGate(msg) {
     configured ? h("button", { class: "btn primary", type: "button", onclick: async () => {
       try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
     } }, "Sign in with Google") : h("p", { class: "msg", text: "Firebase isn't configured yet. Add your project's settings to config.js, as the README explains." })));
+}
+const signIn = async () => {
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
+};
+function requireAuth(what) {
+  if (uid) return true;
+  const ed = $("#editor");
+  ed.replaceChildren(h("div", { class: "stack" }, h("h2", { text: "Sign in to " + what }),
+    h("p", { text: "Browsing is open to everyone. A free Google sign-in lets you keep a watchlist, log what you've watched and make lists." }),
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Not now"),
+      h("button", { class: "btn primary", type: "button", onclick: () => { ed.close(); signIn(); } }, "Sign in with Google"))));
+  if (!ed.open) ed.showModal();
+  return false;
 }
 function build() {
   const app = $("#app"); app.replaceChildren();
@@ -149,20 +170,24 @@ function build() {
     [["home", "Home"], ["list", "My list"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); setView(k); } }, l, k === "new" ? h("span", { class: "n" }) : null)));
   el.disc = discoverView();
   el.newv = h("div", { class: "stack", hidden: true });
+  el.prompt = h("div", { class: "stack", hidden: true }, h("h2", { class: "sec", text: "Sign in to keep your watchlist" }),
+    h("p", { class: "msg", text: "Browsing films is open to everyone. Sign in with Google to save a watchlist, log what you've watched, make lists and get \"New on\" alerts." }),
+    h("div", {}, h("button", { class: "btn primary", type: "button", onclick: signIn }, "Sign in with Google")));
   el.home = h("div", { class: "stack", hidden: true });
   el.detail = h("div", { class: "stack", hidden: true });
   const user = auth.currentUser;
   app.append(h("div", { class: "wrap" },
     h("header", { class: "top" }, h("div", {}, h("h1", {}, h("a", { class: "brand", href: location.pathname + location.search, title: "Go to the home page", onclick: e => { e.preventDefault(); goHome(); } }, h("img", { src: "favicon.svg", alt: "", width: "40", height: "40" }), h("span", { text: "Movie Watchlist" }))), el.sub),
-      h("div", { class: "row" },
+      h("div", { class: "row" }, uid ? [
         h("span", { class: "acct", text: user && (user.email || user.displayName) || "" }),
         h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out"),
-        h("button", { class: "btn primary", type: "button", onclick: () => openEditor(null) }, "Add a movie"))),
+        h("button", { class: "btn primary", type: "button", onclick: () => openEditor(null) }, "Add a movie")]
+        : h("button", { class: "btn primary", type: "button", onclick: signIn }, "Sign in with Google"))),
     el.nav, svc,
     h("div", { class: "stack", id: "v-list" }, el.stats, el.listBar,
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
-    el.home, el.disc, el.newv, el.detail,
+    el.home, el.disc, el.newv, el.prompt, el.detail,
     h("p", { class: "foot", text: "Availability can be out of date or wrong. Confirm on JustWatch before you plan a night around it." }),
     h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
       h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". Critic and audience scores from the OMDb API.")));
@@ -176,7 +201,7 @@ const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd",
 function renderStats() {
   const q = queue();
   const ln = scoped().length; const cl = state.lists.find(l => l.id === prefs.list);
-  el.sub.textContent = ln ? ln + (ln === 1 ? " film" : " films") + (cl ? " in " + cl.name : " on your list") : cl ? "Nothing in " + cl.name + " yet" : "Nothing here yet";
+  el.sub.textContent = !uid ? "Browse films freely. Sign in to keep a watchlist." : ln ? ln + (ln === 1 ? " film" : " films") + (cl ? " in " + cl.name : " on your list") : cl ? "Nothing in " + cl.name + " yet" : "Nothing here yet";
   el.stats.replaceChildren(stat("To watch", String(q.length)),
     stat("On my services", state.myServices.length ? String(q.filter(onMine).length) : "Set services"));
 }
@@ -389,6 +414,7 @@ async function createMovie(r, extra) {
 }
 const isWatched = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.watched);
 async function markWatchedFromDiscover(it, rating) {
+  if (!requireAuth("log what you've watched")) return;
   ratingOpen = null; busy.add("d" + it.id); renderDisc();
   try {
     const local = state.movies.find(m => m.tmdbId === it.id);
@@ -424,11 +450,12 @@ function discFromHash(q) {
 }
 function setView(v) {
   if (v !== "detail") { prefs.view = v; savePrefs(); detailRef = null; detailData = null; }
-  $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail"; el.newv.hidden = v !== "new"; el.home.hidden = v !== "home";
+  $("#v-list").hidden = v !== "list" || !uid; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail"; el.newv.hidden = v !== "new" || !uid; el.home.hidden = v !== "home";
+  el.prompt.hidden = !(!uid && (v === "list" || v === "new"));
   el.nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
   if (v === "disc") syncDiscUrl(); else if (v !== "detail" && /^#[dp]/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
   if (v === "home") renderHome();
-  if (v === "new") renderNew();
+  if (v === "new" && uid) renderNew();
   if (v === "disc" && !disc.started) startDisc(); else if (v === "disc") { loadGenres(); renderDisc(); }
 }
 async function startDisc() {
@@ -530,7 +557,7 @@ function dcard(it) {
   else {
     actions.append(h("button", { class: "btn small" + (inList ? "" : " primary"), type: "button", disabled: inList || isBusy, onclick: () => addFromDiscover(it) }, inList ? "On your list" : isBusy ? "Adding…" : "Add to watchlist"),
       ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
-        : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { ratingOpen = key; renderDisc(); } }, "Mark watched"));
+        : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { if (!requireAuth("log what you've watched")) return; ratingOpen = key; renderDisc(); } }, "Mark watched"));
   }
   actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, withIcon(inList ? "Lists" : "Add to list")));
   return h("article", { class: "card" + (watched ? " seen" : ""), "data-tmdb": it.id },
@@ -555,6 +582,7 @@ function renderDisc() {
 }
 function redrawBrowse() { renderDisc(); if (prefs.view === "home") renderHome(); }
 async function addFromDiscover(it) {
+  if (!requireAuth("add films to your watchlist")) return;
   const dest = await chooseDestination(it.title); if (!dest) return;
   busy.add("d" + it.id); redrawBrowse();
   try {
@@ -762,6 +790,7 @@ function renderDetail() {
   if (!local) {
     const isBusy = busy.has("d" + d.id);
     acts.append(h("button", { class: "btn primary", type: "button", disabled: isBusy, onclick: async () => {
+      if (!requireAuth("add films to your watchlist")) return;
       const dest = await chooseDestination(d.title); if (!dest) return;
       busy.add("d" + d.id); renderDetail();
       const r = mapDetails(d), id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -769,7 +798,7 @@ function renderDetail() {
       busy.delete("d" + d.id); toast("Added " + r.title + destNote(dest));
     } }, isBusy ? "Adding…" : "Add to watchlist"),
       ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
-        : h("button", { class: "btn", type: "button", disabled: isBusy, onclick: () => { ratingOpen = "t" + d.id; renderDetail(); } }, "Mark watched"));
+        : h("button", { class: "btn", type: "button", disabled: isBusy, onclick: () => { if (!requireAuth("log what you've watched")) return; ratingOpen = "t" + d.id; renderDetail(); } }, "Mark watched"));
   } else {
     acts.append(h("span", { class: "pill", text: "On your list" }));
     if (!local.watched) acts.append(
@@ -854,6 +883,7 @@ function openListDialog(list) {
   ed.showModal(); name.focus();
 }
 function openListPicker(o) {
+  if (!requireAuth("make lists")) return;
   const ed = $("#editor"); ed.replaceChildren();
   const sel = new Set(o.local && o.local.lists || []);
   const box = h("div", { class: "checks" });
@@ -992,8 +1022,13 @@ else {
   auth = getAuth(app); db = getFirestore(app);
   showGate("Loading…");
   onAuthStateChanged(auth, user => {
-    if (user) { uid = user.uid; build(); startSync(); }
-    else { stopSync(); uid = null; showGate(); }
+    if (user) { uid = user.uid; disc.started = false; disc.person = null; build(); startSync(); }
+    else {
+      stopSync(); uid = null;
+      const g = loadGuest(); state.region = g.region || "US"; state.myServices = Array.isArray(g.myServices) ? g.myServices : []; state.lists = []; got.settings = true;
+      disc.providers = null; disc.started = false; disc.person = null; home.key = "";
+      build();
+    }
   });
 }
 
