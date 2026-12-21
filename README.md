@@ -30,3 +30,9 @@ Rules limit every user to their own documents. The Firebase config and TMDB key 
 
 ## Attribution
 Film data and posters: TMDB (not endorsed or certified by TMDB). Streaming availability: JustWatch via TMDB. Both credits are shown in the page footer.
+
+## IMDb score filter
+
+The Discover page's "IMDb score" filter reads `docs/imdb-index.json`, a file of every movie with 1,000+ IMDb votes and its score. IMDb publishes these scores as free datasets for personal, non-commercial use. The GitHub Action "Update IMDb ratings file" rebuilds it every Monday and saves it to the repository. It reuses the `TMDB_API_KEY` secret.
+
+Run it once by hand to create the file: **Actions > Update IMDb ratings file > Run workflow**. The first run matches about 40,000 films to TMDB and takes roughly 30 to 60 minutes. Later runs only look up new films. Until the file exists, the filter falls back to slower film-by-film lookups through OMDb.

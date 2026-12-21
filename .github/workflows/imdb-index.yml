@@ -1,0 +1,35 @@
+name: Update IMDb ratings file
+
+on:
+  schedule:
+    - cron: "43 7 * * 1" # every Monday, early morning in New York
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write # saves the new ratings file to the repository
+  pages: write # asks GitHub Pages to publish it right away
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the ratings file
+        run: node scripts/build-imdb-index.mjs
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add docs/imdb-index.json
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update IMDb ratings file"
+          git push
+          gh api --method POST "/repos/${{ github.repository }}/pages/builds" || true

@@ -500,13 +500,38 @@ async function filterImdb(items, min) {
   if (omdbLimited) disc.error = "The IMDb score lookups hit today's limit, so this filter can't finish. Try again tomorrow, or set IMDb score back to Any.";
   return out.filter(Boolean);
 }
+/* IMDb scores for every film with 1,000+ votes, built weekly into imdb-index.json (see scripts/build-imdb-index.mjs) */
+let imdbIdx = null, imdbIdxP = null;
+function loadImdbIndex() {
+  if (imdbIdx) return Promise.resolve(imdbIdx);
+  if (!imdbIdxP) imdbIdxP = fetch("imdb-index.json").then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !Array.isArray(j.films) || !j.films.length) { imdbIdxP = null; return null; }
+    const films = j.films.map(f => ({ id: f[0], r: f[2] / 10, v: f[3], y: f[4], g: f[5] || [], t: f[6], p: f[7], l: f[8] }));
+    imdbIdx = { built: j.built, films, byId: new Map(films.map(f => [f.id, f])) }; return imdbIdx;
+  }).catch(() => { imdbIdxP = null; return null; });
+  return imdbIdxP;
+}
+const idxItem = x => ({ id: x.id, title: x.t, release_date: x.y ? x.y + "-01-01" : "", poster_path: x.p ? "/" + x.p : "", genre_ids: x.g, original_language: x.l });
 async function runDiscover(reset) {
   if (!TMDB_API_KEY) return;
   syncDiscUrl();
   const t = ++disc.token;
-  if (reset) { disc.auto = 0; disc.items = []; disc.page = 0; disc.pages = 1; disc.total = 0; }
+  if (reset) { disc.auto = 0; disc.items = []; disc.page = 0; disc.pages = 1; disc.total = 0; disc.local = null; }
   if (disc.page >= disc.pages) return;
   disc.loading = true; disc.error = ""; renderDisc();
+  const min = disc.f.imdb ? Number(disc.f.imdb) : 0, idx = min ? await loadImdbIndex() : null;
+  if (t !== disc.token) return;
+  if (min && idx && !disc.f.svc && !disc.f.cert) { // every film from the ratings file that fits, shown 20 at a time
+    const f = disc.f;
+    if (!disc.local) {
+      const from = Number(f.from) || 0, to = Number(f.to) || 9999, g = f.genre ? Number(f.genre) : 0;
+      const list = idx.films.filter(x => x.r >= min && x.y >= from && x.y <= to && (!g || x.g.includes(g)));
+      list.sort(f.sort === "vote_average.desc" ? (p, q) => q.r - p.r || q.v - p.v : f.sort === "primary_release_date.desc" ? (p, q) => q.y - p.y || q.v - p.v : (p, q) => q.v - p.v);
+      disc.local = list; disc.total = list.length; disc.pages = Math.max(1, Math.ceil(list.length / 20));
+    }
+    disc.items = disc.items.concat(disc.local.slice(disc.page * 20, disc.page * 20 + 20).map(idxItem)); disc.page++;
+    disc.loading = false; renderDisc(); return;
+  }
   const f = disc.f, q = { sort_by: f.sort, include_adult: "false", language: "en-US", page: String(disc.page + 1) };
   if (f.sort === "vote_average.desc") q["vote_count.gte"] = "500";
   if (f.sort === "primary_release_date.desc") q["vote_count.gte"] = "10";
@@ -521,19 +546,18 @@ async function runDiscover(reset) {
     if (!ids.length) { disc.loading = false; disc.error = f.svc === "__mine" && !state.myServices.length ? "Pick your streaming services above first." : "That service isn't listed for " + state.region + "."; renderDisc(); return; }
     Object.assign(q, { watch_region: state.region, with_watch_providers: ids.join("|"), with_watch_monetization_types: "flatrate|free|ads" });
   }
-  const min = f.imdb ? Number(f.imdb) : 0;
-  if (min) { q["vote_average.gte"] = String(Math.max(0, min - 1.5)); if (!q["vote_count.gte"]) q["vote_count.gte"] = "50"; }
+  if (min) { q["vote_average.gte"] = String(Math.max(0, min - (idx ? 2 : 1.5))); if (!q["vote_count.gte"]) q["vote_count.gte"] = "50"; }
   try {
-    let added = 0, tries = 0;
+    let added = 0, tries = 0; const maxTries = idx ? 15 : 5;
     do {
       const r = await tmdb("/discover/movie", Object.assign({}, q, { page: String(disc.page + 1) }));
       if (t !== disc.token) return;
-      const res = min ? await filterImdb(r.results || [], min) : (r.results || []);
+      const res = !min ? (r.results || []) : idx ? (r.results || []).filter(it => { const e = idx.byId.get(it.id); return e && e.r >= min; }) : await filterImdb(r.results || [], min);
       if (t !== disc.token) return;
       disc.items = disc.items.concat(res); disc.page = r.page || disc.page + 1; disc.pages = Math.min(r.total_pages || 1, 500); disc.total = r.total_results || 0;
       added += res.length; tries++;
-      if (min && disc.page < disc.pages && added < 12 && tries < 5) renderDisc();
-    } while (min && added < 12 && disc.page < disc.pages && tries < 5 && !disc.error);
+      if (min && disc.page < disc.pages && added < 12 && tries < maxTries) renderDisc();
+    } while (min && added < 12 && disc.page < disc.pages && tries < maxTries && !disc.error);
   } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load films. Try again in a moment."; }
   disc.loading = false; renderDisc();
 }
@@ -591,6 +615,7 @@ function dcard(it) {
       actions));
 }
 function matchText(shownCount, more) {
+  if (disc.f.imdb && disc.local) return disc.total.toLocaleString() + " films with an IMDb score of " + disc.f.imdb + "+ and 1,000+ votes";
   if (disc.f.imdb) return shownCount + " films with an IMDb score of " + disc.f.imdb + "+" + (more ? " so far" : "");
   const n = disc.total; if (n >= 10000) { const r = Math.floor(n / 1000) * 1000; return (n > r ? "Over " : "") + r.toLocaleString() + " films match"; }
   return n.toLocaleString() + " films match";
