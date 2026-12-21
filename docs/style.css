@@ -256,3 +256,5 @@ button.pill.onlist:hover{background:color-mix(in srgb,var(--gold) 14%,transparen
 .ed .svc-body{padding:0}
 .btn.danger{color:var(--bad);border-color:var(--bad);background:transparent}
 .btn.danger:hover{background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.btn.watchedbtn{color:var(--muted);border-color:var(--line);font-weight:600}
+.btn.watchedbtn:hover{background:var(--surface);border-color:var(--muted);filter:none;color:var(--ink)}
