@@ -977,10 +977,9 @@ function openListPicker(o) {
     h("div", { class: "row", style: "justify-content:flex-end" }, o.local ? removeBtn(o.local, ed) : null, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Save"))));
   ed.showModal();
 }
-/* takes a film off the watchlist altogether; asks for a second click first */
+/* takes a film off the watchlist altogether */
 function removeBtn(m, ed) {
   const b = h("button", { class: "btn danger", type: "button", style: "margin-right:auto", onclick: async () => {
-    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Click again to remove"; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "Remove from watchlist"; } }, 4000); return; }
     ed.close();
     try { await deleteDoc(movieDoc(m.id)); toast("Removed " + m.title + " from your watchlist."); } catch (e) { toast("Couldn't remove it."); }
   } }, "Remove from watchlist");
