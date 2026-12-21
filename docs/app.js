@@ -401,10 +401,32 @@ async function markWatchedFromDiscover(it, rating) {
 /* ---------- discover (browse by year, genre, streaming service) ---------- */
 const disc = { auto: 0, genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
   f: { genre: "", from: "", to: "", svc: "", cert: "", sort: "popularity.desc" } };
+/* the Discover filters live in the address (#d?genre=18&from=1990...) so a link can be shared */
+function discHash() {
+  if (disc.person) return "#p/" + disc.person.id + "/" + disc.person.role + "/" + encodeURIComponent(disc.person.name);
+  const p = new URLSearchParams();
+  for (const k of ["genre", "from", "to", "svc", "cert", "sort"]) { const v = disc.f[k]; if (v && v !== "__mine" && !(k === "sort" && v === "popularity.desc")) p.set(k, v); }
+  const s = p.toString(); return "#d" + (s ? "?" + s : "");
+}
+function syncDiscUrl() {
+  if (prefs.view !== "disc") return;
+  if (location.hash && !/^#[dp]/.test(location.hash)) return;
+  const hsh = discHash(); if (location.hash !== hsh) history.replaceState(null, "", location.pathname + location.search + hsh);
+}
+function discFromHash(q) {
+  const p = new URLSearchParams(q), f = {};
+  if (/^\d+$/.test(p.get("genre") || "")) f.genre = p.get("genre");
+  for (const k of ["from", "to"]) if (/^\d{4}$/.test(p.get(k) || "")) f[k] = p.get(k);
+  if (SERVICES.includes(p.get("svc"))) f.svc = p.get("svc");
+  if (/^[\w-]{1,10}$/.test(p.get("cert") || "")) f.cert = p.get("cert");
+  if (["vote_average.desc", "primary_release_date.desc"].includes(p.get("sort"))) f.sort = p.get("sort");
+  return f;
+}
 function setView(v) {
   if (v !== "detail") { prefs.view = v; savePrefs(); detailRef = null; detailData = null; }
   $("#v-list").hidden = v !== "list"; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail"; el.newv.hidden = v !== "new"; el.home.hidden = v !== "home";
   el.nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  if (v === "disc") syncDiscUrl(); else if (v !== "detail" && /^#[dp]/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
   if (v === "home") renderHome();
   if (v === "new") renderNew();
   if (v === "disc" && !disc.started) startDisc(); else if (v === "disc") { loadGenres(); renderDisc(); }
@@ -440,6 +462,7 @@ async function loadProviders() {
 }
 async function runDiscover(reset) {
   if (!TMDB_API_KEY) return;
+  syncDiscUrl();
   const t = ++disc.token;
   if (reset) { disc.auto = 0; disc.items = []; disc.page = 0; disc.pages = 1; disc.total = 0; }
   if (disc.page >= disc.pages) return;
@@ -628,8 +651,9 @@ const findLocal = r => r && (r.localId ? state.movies.find(x => x.id === r.local
 function route() {
   if (!el.list) return;
   const m = /^#m\/(\d+)$/.exec(location.hash), l = /^#l\/([\w-]+)$/.exec(location.hash);
-  const g = /^#g\/(.+)$/.exec(location.hash), pe = /^#p\/(\d+)\/(dir|wri|act)\/(.+)$/.exec(location.hash);
-  if (pe) { let name = pe[3]; try { name = decodeURIComponent(name); } catch (e) {} history.replaceState(null, "", location.pathname + location.search); showPerson(Number(pe[1]), pe[2], name); }
+  const g = /^#g\/(.+)$/.exec(location.hash), pe = /^#p\/(\d+)\/(dir|wri|act)\/(.+)$/.exec(location.hash), dh = /^#d(?:\?(.*))?$/.exec(location.hash);
+  if (pe) { let name = pe[3]; try { name = decodeURIComponent(name); } catch (e) {} showPerson(Number(pe[1]), pe[2], name); }
+  else if (dh) openDiscover(discFromHash(dh[1] || ""));
   else if (g) { let name = g[1]; try { name = decodeURIComponent(name); } catch (e) {} history.replaceState(null, "", location.pathname + location.search); showGenre(name); }
   else if (m) showDetail({ tmdbId: Number(m[1]) }); else if (l) showDetail({ localId: l[1] });
   else setView(["home", "list", "disc", "new"].includes(prefs.view) ? prefs.view : "home");
