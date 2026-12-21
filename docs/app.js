@@ -326,7 +326,7 @@ function card(m) {
       m.services.length ? h("div", { class: "chips" }, m.services.map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : null,
       h("small", { text: (m.services.length ? "" : "Not on a streaming service. ") + "Checked " + fmtDate(m.checked) }));
   const actions = h("div", { class: "actions" });
-  actions.append(onListBtn(m, m.tmdbId, m.title));
+  if (!m.watched) actions.append(onListBtn(m, m.tmdbId, m.title));
   if (!m.watched) actions.append(
     ratingOpen === m.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(m), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(m.id, { watched: today() }); update(); } }, "Skip rating"))
       : markBtn(true, () => { ratingOpen = m.id; update(); }));
@@ -338,7 +338,7 @@ function card(m) {
     h("div", { class: "info" },
       h("div", {}, newTagRow(m), h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       ratingsRow(m.tmdbId),
-      listChips(m),
+      m.watched ? null : listChips(m),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
       m.watched ? h("div", { class: "seen-line" }, watchedBtn(m), stars(m)) : null,
@@ -697,7 +697,7 @@ function dcard(it) {
   const metaEl = h("div", { class: "meta" }); lazyMeta(it.id, year, metaEl, langName(it.original_language));
   const gnames = (it.genre_ids || []).map(id => (disc.genres || []).find(g => g.id === id)).filter(Boolean).slice(0, 3);
   const actions = h("div", { class: "actions" });
-  if (inList) actions.append(onListBtn(local, it.id, it.title));
+  if (inList && !watched) actions.append(onListBtn(local, it.id, it.title));
   if (watched) actions.append(h("span", { class: "seen-line" }, watchedBtn(local), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))));
   else {
     if (!inList) actions.append(h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "Add to watchlist"));
@@ -954,7 +954,7 @@ function renderDetail() {
       ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
         : markBtn(false, () => { if (!requireAuth("log what you've watched")) return; ratingOpen = "t" + d.id; renderDetail(); }, isBusy));
   } else {
-    acts.append(onListBtn(local, d.id, d.title));
+    if (!local.watched) acts.append(onListBtn(local, d.id, d.title));
     if (!local.watched) acts.append(
       ratingOpen === local.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(local), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(local.id, { watched: today() }); update(); } }, "Skip rating"))
         : markBtn(false, () => { ratingOpen = local.id; update(); }));
@@ -1212,7 +1212,7 @@ function popBody(d) {
   const svc = providersFrom(d).services;
   const act = fn => () => { closePop(); fn(); };
   const acts = h("div", { class: "pactions" },
-    local ? onListBtn(local, id, title, closePop) : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
+    local ? (watched ? null : onListBtn(local, id, title, closePop)) : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
     watched ? watchedBtn(local, false, closePop) : markBtn(true, act(() => markWatchedFromDiscover(it, 0))),
     trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", title: "Watch trailer", "aria-label": "Watch trailer" }, "▶") : null,
     null);
