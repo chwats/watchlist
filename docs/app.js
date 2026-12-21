@@ -185,7 +185,7 @@ function build() {
         h("button", { class: "btn primary", type: "button", onclick: () => openEditor(null) }, "Add a movie")]
         : h("button", { class: "btn primary", type: "button", onclick: signIn }, "Sign in with Google"))),
     el.nav, svc,
-    h("div", { class: "stack", id: "v-list" }, el.stats, el.listBar,
+    h("div", { class: "stack", id: "v-list" }, el.listBar,
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
     el.home, el.disc, el.newv, el.prompt, el.detail,
