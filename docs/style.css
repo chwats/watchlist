@@ -187,3 +187,20 @@ a.brand:hover span,a.brand:focus-visible span{text-decoration:underline}
 .tile.seen{opacity:.55;transition:opacity .15s}
 .tile.seen:hover,.tile.seen:focus-within{opacity:1}
 .gate h1{margin:0}
+
+/* tiles and cards: hover outline, consistent layout, ratings on one line */
+.card{transition:border-color .12s,box-shadow .12s}
+.card:hover,.card:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.tile{flex:0 0 176px;padding:8px;gap:4px;border:1px solid transparent;border-radius:10px;transition:border-color .12s,box-shadow .12s}
+.tile:hover,.tile:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ttitle{min-height:2.6em}
+.tile .meta{min-height:1.4em}
+.tile .ratings.compact{flex-wrap:nowrap;gap:8px;min-height:22px;margin-bottom:6px}
+.tile .ratings.compact.none{display:flex}
+.tile > :last-child{margin-top:auto}
+.tile > span:last-child{min-height:32px;display:flex;align-items:center}
+.ratings.compact{row-gap:2px}
+.tile{flex-basis:190px}
+.tile .ratings.compact{gap:7px}
+.tile .rs{gap:3px}
+.tile .rs b{font-size:.88rem}
