@@ -974,8 +974,17 @@ function openListPicker(o) {
   } }, h("h2", { text: o.local ? "Lists for " + o.title : "Add " + o.title + " to a list" }),
     o.local ? null : h("p", { class: "msg", text: "The film is added to your watchlist too." }),
     box, h("div", { class: "row" }, h("div", { class: "field", style: "flex:1 1 180px" }, h("label", { for: "pl-new", text: "Create a list" }), nn), h("button", { class: "btn", type: "button", style: "align-self:flex-end", onclick: add }, "Add list")),
-    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Save"))));
+    h("div", { class: "row", style: "justify-content:flex-end" }, o.local ? removeBtn(o.local, ed) : null, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Save"))));
   ed.showModal();
+}
+/* takes a film off the watchlist altogether; asks for a second click first */
+function removeBtn(m, ed) {
+  const b = h("button", { class: "btn danger", type: "button", style: "margin-right:auto", onclick: async () => {
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Click again to remove"; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "Remove from watchlist"; } }, 4000); return; }
+    ed.close();
+    try { await deleteDoc(movieDoc(m.id)); toast("Removed " + m.title + " from your watchlist."); } catch (e) { toast("Couldn't remove it."); }
+  } }, "Remove from watchlist");
+  return b;
 }
 
 /* ---------- asking where a new film should go (only when you have custom lists) ---------- */

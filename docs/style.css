@@ -254,3 +254,5 @@ button.pill.onlist:hover{background:color-mix(in srgb,var(--gold) 14%,transparen
 .svcbtn{display:inline-flex;align-items:center;gap:7px;color:var(--muted);background:transparent;border-color:transparent;white-space:nowrap}
 .svcbtn:hover{color:var(--ink);border-color:var(--line)}
 .ed .svc-body{padding:0}
+.btn.danger{color:var(--bad);border-color:var(--bad);background:transparent}
+.btn.danger:hover{background:color-mix(in srgb,var(--bad) 12%,transparent)}
