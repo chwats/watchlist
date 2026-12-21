@@ -40,6 +40,8 @@ const bookmark = () => { const s = document.createElementNS("http://www.w3.org/2
 const svgIcon = (d, size) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", size || "14"); s.setAttribute("height", size || "14"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "ico");
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); p.setAttribute("fill", "currentColor"); s.append(p); return s; };
 const playIcon = () => svgIcon("M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z");
+const watchedBtn = (m, big, done) => h("button", { class: "btn watchedbtn" + (big ? "" : " small"), type: "button", title: "Watched. Click to mark as not watched.", "aria-label": "Watched. Click to mark as not watched.",
+  onclick: () => { if (done) done(); patchMovie(m.id, { watched: "", rating: 0 }); } }, "✓ Watched");
 const onListPill = () => h("span", { class: "pill onlist", text: "On your list" });
 const withIcon0 = (ic, label) => [ic, label];
 const withIcon = label => [bookmark(), label];
@@ -250,7 +252,6 @@ function card(m) {
   if (!m.watched) actions.append(
     ratingOpen === m.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(m), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(m.id, { watched: today() }); update(); } }, "Skip rating"))
       : h("button", { class: "btn small primary", type: "button", onclick: () => { ratingOpen = m.id; update(); } }, "Mark watched"));
-  else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
   actions.append(
     h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local: m, title: m.title }) }, withIcon("Lists")),
     h("button", { class: "btn small", type: "button", onclick: async () => {
@@ -263,7 +264,7 @@ function card(m) {
       listChips(m),
       (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
-      m.watched ? h("div", { class: "seen-line" }, h("span", { text: "Watched" }), stars(m)) : null,
+      m.watched ? h("div", { class: "seen-line" }, watchedBtn(m), stars(m)) : null,
       avail, actions));
 }
 function renderList() {
@@ -332,7 +333,7 @@ function htile(it) {
     h("a", { class: "tlink ttitle", href: "#m/" + it.id, text: it.title }),
     h("div", { class: "meta", text: [year || null, langName(it.original_language) || null].filter(Boolean).join(" · ") }),
     ratingsRow(it.id),
-    watched ? h("span", { class: "meta", text: "Watched" }) : local ? onListPill()
+    watched ? watchedBtn(local) : local ? onListPill()
       : h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "Add to watchlist"));
 }
 function homeRow(sp) {
@@ -553,8 +554,7 @@ function dcard(it) {
   const metaEl = h("div", { class: "meta" }); lazyMeta(it.id, year, metaEl, langName(it.original_language));
   const gnames = (it.genre_ids || []).map(id => (disc.genres || []).find(g => g.id === id)).filter(Boolean).slice(0, 3);
   const actions = h("div", { class: "actions" });
-  if (watched) actions.append(h("span", { class: "seen-line" }, h("span", { text: "Watched" }), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))),
-    h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Unwatch"));
+  if (watched) actions.append(h("span", { class: "seen-line" }, watchedBtn(local), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))));
   else {
     actions.append(inList ? onListPill() : h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "Add to watchlist"),
       ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
@@ -805,8 +805,7 @@ function renderDetail() {
     if (!local.watched) acts.append(
       ratingOpen === local.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(local), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(local.id, { watched: today() }); update(); } }, "Skip rating"))
         : h("button", { class: "btn primary", type: "button", onclick: () => { ratingOpen = local.id; update(); } }, "Mark watched"));
-    else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched" }), stars(local)),
-      h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Back to queue"));
+    else acts.append(h("span", { class: "seen-line" }, watchedBtn(local, true), stars(local)));
   }
   acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, withIcon(local ? "Lists" : "Add to list")));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(playIcon(), "Watch trailer")));
@@ -1059,10 +1058,10 @@ function popBody(d) {
   const svc = providersFrom(d).services;
   const act = fn => () => { closePop(); fn(); };
   const acts = h("div", { class: "pactions" },
-    watched ? h("span", { class: "pill" }, "✓ Watched")
+    watched ? watchedBtn(local, false, closePop)
       : local ? onListPill()
       : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
-    watched ? h("button", { class: "btn small", type: "button", onclick: act(() => patchMovie(local.id, { watched: "", rating: 0 })) }, "Unwatch")
+    watched ? null
       : h("button", { class: "btn small", type: "button", onclick: act(() => markWatchedFromDiscover(it, 0)) }, "✓ Watched"),
     h("button", { class: "btn small", type: "button", onclick: act(() => openListPicker({ local, tmdbId: id, title })) }, withIcon(local ? "Lists" : "List")),
     trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", title: "Watch trailer", "aria-label": "Watch trailer" }, "▶") : null,
