@@ -516,13 +516,14 @@ function renderDisc() {
 }
 function redrawBrowse() { renderDisc(); if (prefs.view === "home") renderHome(); }
 async function addFromDiscover(it) {
+  const dest = await chooseDestination(it.title); if (!dest) return;
   busy.add("d" + it.id); redrawBrowse();
   try {
     const r = await tmdbDetails(it.id);
     const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     await patchMovie(id, { title: r.title, year: r.year, director: r.director, runtime: r.runtime, genres: r.genres, synopsis: r.synopsis, posterPath: r.posterPath, tmdbId: r.tmdbId,
-      services: r.services, rentBuy: r.rentBuy, checked: today(), notes: "", watched: "", rating: 0, added: Date.now() });
-    toast("Added " + r.title + (r.services.length ? ". On " + r.services.join(", ") + "." : "."));
+      services: r.services, rentBuy: r.rentBuy, checked: today(), notes: "", watched: "", rating: 0, added: Date.now(), lists: dest });
+    toast("Added " + r.title + destNote(dest) + (r.services.length ? ". On " + r.services.join(", ") + "." : "."));
   } catch (e) { toast("Couldn't add that film. Try again."); }
   finally { busy.delete("d" + it.id); redrawBrowse(); }
 }
@@ -699,10 +700,11 @@ function renderDetail() {
   if (!local) {
     const isBusy = busy.has("d" + d.id);
     acts.append(h("button", { class: "btn primary", type: "button", disabled: isBusy, onclick: async () => {
+      const dest = await chooseDestination(d.title); if (!dest) return;
       busy.add("d" + d.id); renderDetail();
       const r = mapDetails(d), id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      await patchMovie(id, Object.assign(r, { checked: today(), notes: "", watched: "", rating: 0, added: Date.now() }));
-      busy.delete("d" + d.id); toast("Added " + r.title);
+      await patchMovie(id, Object.assign(r, { checked: today(), notes: "", watched: "", rating: 0, added: Date.now(), lists: dest }));
+      busy.delete("d" + d.id); toast("Added " + r.title + destNote(dest));
     } }, isBusy ? "Adding…" : "Add to watchlist"),
       ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
         : h("button", { class: "btn", type: "button", disabled: isBusy, onclick: () => { ratingOpen = "t" + d.id; renderDetail(); } }, "Mark watched"));
@@ -817,6 +819,42 @@ function openListPicker(o) {
     box, h("div", { class: "row" }, h("div", { class: "field", style: "flex:1 1 180px" }, h("label", { for: "pl-new", text: "Create a list" }), nn), h("button", { class: "btn", type: "button", style: "align-self:flex-end", onclick: add }, "Add list")),
     h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Save"))));
   ed.showModal();
+}
+
+/* ---------- asking where a new film should go (only when you have custom lists) ---------- */
+const destNote = ids => { const l = ids.map(id => state.lists.find(x => x.id === id)).filter(Boolean); return l.length ? " to " + l.map(x => x.name).join(", ") : ""; };
+/** Resolves to an array of list ids ([] means the main list only), or null if cancelled. */
+function chooseDestination(title) {
+  if (!state.lists.length) return Promise.resolve([]);
+  return new Promise(resolve => {
+    const ed = $("#editor"); ed.replaceChildren();
+    let done = false;
+    const start = state.lists.some(l => l.id === prefs.list) ? prefs.list : state.lists.some(l => l.id === prefs.lastDest) ? prefs.lastDest : "";
+    const radio = (value, label, checked) => h("label", { class: "toggle" }, h("input", { type: "radio", name: "dest", value, checked }), label);
+    const newName = h("input", { type: "text", id: "dest-new", placeholder: "New list name", maxlength: "40", autocomplete: "off", disabled: true });
+    const newRadio = h("input", { type: "radio", name: "dest", value: "__new" });
+    const msg = h("p", { class: "msg", "aria-live": "polite" });
+    const group = h("div", { class: "checks", role: "radiogroup", "aria-label": "Where to add it" },
+      radio("", "Main list only", start === ""), state.lists.map(l => radio(l.id, l.name, l.id === start)),
+      h("label", { class: "toggle" }, newRadio, "New list…"), newName);
+    group.addEventListener("change", () => { const isNew = newRadio.checked; newName.disabled = !isNew; if (isNew) newName.focus(); });
+    const form = h("form", { class: "ed", onsubmit: e => {
+      e.preventDefault();
+      const v = group.querySelector('input[name="dest"]:checked').value;
+      let id = v;
+      if (v === "__new") {
+        const nm = newName.value.trim(); if (!nm) { msg.textContent = "Name the new list first."; newName.focus(); return; }
+        let l = state.lists.find(x => x.name.toLowerCase() === nm.toLowerCase());
+        if (!l) { l = { id: newListId(), name: nm }; state.lists = [...state.lists, l]; saveSettings({ lists: state.lists }); update(); }
+        id = l.id;
+      }
+      prefs.lastDest = id; savePrefs(); done = true; ed.close(); resolve(id ? [id] : []);
+    } }, h("h2", { text: "Add " + title }), h("p", { class: "msg", text: "Every film you add is on your main list. Pick a list to file it under as well." }), group, msg,
+      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Add")));
+    ed.append(form);
+    ed.addEventListener("close", () => { if (!done) resolve(null); }, { once: true });
+    ed.showModal();
+  });
 }
 
 /* ---------- add / edit ---------- */
