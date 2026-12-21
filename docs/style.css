@@ -240,3 +240,5 @@ a.plink2:hover,a.plink2:focus-visible{border-bottom-color:currentColor}
 .btn.watchedbtn{color:var(--gold);border-color:var(--gold);border-radius:999px;font-weight:600;white-space:nowrap;background:transparent}
 .btn.watchedbtn:hover{background:var(--surface);border-color:var(--gold);filter:brightness(1.15)}
 .tile .btn.watchedbtn{align-self:flex-start}
+button.pill.onlist{background:transparent;font-family:inherit;font-weight:600;cursor:pointer}
+button.pill.onlist:hover{background:color-mix(in srgb,var(--gold) 14%,transparent)}
