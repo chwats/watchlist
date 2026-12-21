@@ -30,5 +30,5 @@ export function availPatch(m, r, region, today, nowMs = Date.now()) {
 
 /** Films still to watch that were not checked today, or were checked for another country. */
 export function isDue(m, region, today) {
-  return !m.watched && !!m.tmdbId && (!m.checked || m.region !== region || m.checked < today);
+  return (m.wl === undefined ? !m.watched : !!m.wl) && !!m.tmdbId && (!m.checked || m.region !== region || m.checked < today);
 }
