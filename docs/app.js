@@ -894,14 +894,14 @@ const newListId = () => "l" + Date.now().toString(36) + Math.random().toString(3
 function listChips(m) {
   const ls = (m.lists || []).map(id => state.lists.find(l => l.id === id)).filter(Boolean);
   if (!ls.length) return null;
-  return h("div", { class: "chips" }, ls.map(l => h("button", { class: "chip lchip", type: "button", title: "Show the " + l.name + " list", onclick: () => { prefs.list = l.id; savePrefs(); history.pushState(null, "", location.pathname + location.search); setView("list"); update(); window.scrollTo(0, 0); } }, l.name)));
+  return h("div", { class: "chips" }, ls.map(l => h("button", { class: "chip lchip", type: "button", title: "Show the " + l.name + " list", onclick: () => { prefs.list = l.id; savePrefs(); history.pushState(null, "", location.pathname + location.search); setView("list"); update(); window.scrollTo(0, 0); } }, bookmark(), l.name)));
 }
 function renderListBar() {
   if (!el.listBar) return;
   if (prefs.list && !state.lists.some(l => l.id === prefs.list)) { prefs.list = ""; savePrefs(); }
   const cur = state.lists.find(l => l.id === prefs.list);
-  const chip = (label, id, n) => h("button", { class: "chip", type: "button", "aria-pressed": String(prefs.list === id), onclick: () => { prefs.list = id; savePrefs(); update(); } }, label + " (" + n + ")");
-  fill(el.listBar, h("span", { class: "lab", text: "Lists" }), chip("All films", "", state.movies.length),
+  const chip = (label, id, n) => h("button", { class: "chip", type: "button", "aria-pressed": String(prefs.list === id), onclick: () => { prefs.list = prefs.list === id ? "" : id; savePrefs(); update(); } }, label + " (" + n + ")");
+  fill(el.listBar, h("span", { class: "lab", text: "Lists" }),
     state.lists.map(l => chip(l.name, l.id, state.movies.filter(m => (m.lists || []).includes(l.id)).length)),
     h("button", { class: "btn small", type: "button", onclick: () => openListDialog(null) }, "+ New list"),
     cur ? h("button", { class: "btn small", type: "button", onclick: () => openListDialog(cur) }, "Rename or delete") : null);

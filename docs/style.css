@@ -172,8 +172,9 @@ a.chip:hover,a.chip:focus-visible{border-color:var(--accent);color:var(--accent)
 
 .listbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .checks{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
-.lchip{border-style:dashed;background:transparent}
-.lchip:hover{border-color:var(--accent);color:var(--accent)}
+.lchip{border-color:transparent;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);font-weight:600}
+.lchip .ico{margin-right:5px;vertical-align:-2px}
+.lchip:hover{border-color:var(--accent)}
 
 .brand{display:inline-flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
 .brand img{display:block;border-radius:9px}
