@@ -180,7 +180,7 @@ function build() {
   el.list = h("div", { class: "grid" });
   el.listBar = h("div", { class: "listbar" });
   el.nav = h("nav", { class: "mainnav", "aria-label": "Main" },
-    [["home", "Home"], ["list", "Watchlist"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); if (k === "disc") openDiscover({}); else setView(k); } }, svgIcon(NAV_ICONS[k], "18"), h("span", { text: l }), k === "new" ? h("span", { class: "n" }) : null)));
+    [["home", "Home"], ["list", "Watchlist"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { history.pushState(null, "", location.pathname + location.search + (VIEW_HASH[k] || "")); if (k === "disc") openDiscover({}); else setView(k); } }, svgIcon(NAV_ICONS[k], "18"), h("span", { text: l }), k === "new" ? h("span", { class: "n" }) : null)));
   const svcBtn = h("button", { class: "btn small svcbtn", type: "button", onclick: openServices, title: "Choose your streaming services and country" }, svgIcon("M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18z", "15"), "My services");
   el.disc = discoverView();
   el.newv = h("div", { class: "stack", hidden: true });
@@ -440,6 +440,7 @@ async function markWatchedFromDiscover(it, rating) {
 const disc = { auto: 0, genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
   f: { genre: "", from: "", to: "", svc: "", cert: "", imdb: "", sort: "popularity.desc" } };
 /* the Discover filters live in the address (#d?genre=18&from=1990...) so a link can be shared */
+const VIEW_HASH = { list: "#watchlist", new: "#new" }; // Home has no hash; Discover builds its own
 function discHash() {
   if (disc.person) return "#p/" + disc.person.id + "/" + disc.person.role + "/" + encodeURIComponent(disc.person.name);
   const p = new URLSearchParams();
@@ -448,7 +449,7 @@ function discHash() {
 }
 function syncDiscUrl() {
   if (prefs.view !== "disc") return;
-  if (location.hash && !/^#[dp]/.test(location.hash)) return;
+  if (/^#[mlg]\//.test(location.hash)) return;
   const hsh = discHash(); if (location.hash !== hsh) history.replaceState(null, "", location.pathname + location.search + hsh);
 }
 function discFromHash(q) {
@@ -466,7 +467,8 @@ function setView(v) {
   $("#v-list").hidden = v !== "list" || !uid; el.disc.hidden = v !== "disc"; el.detail.hidden = v !== "detail"; el.newv.hidden = v !== "new" || !uid; el.home.hidden = v !== "home";
   el.prompt.hidden = !(!uid && (v === "list" || v === "new"));
   el.nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
-  if (v === "disc") syncDiscUrl(); else if (v !== "detail" && /^#[dp]/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+  if (v === "disc") syncDiscUrl();
+  else if (v !== "detail") { const want = VIEW_HASH[v] || ""; if (location.hash !== want) history.replaceState(null, "", location.pathname + location.search + want); }
   if (v === "home") renderHome();
   if (v === "new" && uid) renderNew();
   if (v === "disc" && !disc.started) startDisc(); else if (v === "disc") { loadGenres(); renderDisc(); }
@@ -747,7 +749,9 @@ function route() {
   else if (dh) openDiscover(discFromHash(dh[1] || ""));
   else if (g) { let name = g[1]; try { name = decodeURIComponent(name); } catch (e) {} history.replaceState(null, "", location.pathname + location.search); showGenre(name); }
   else if (m) showDetail({ tmdbId: Number(m[1]) }); else if (l) showDetail({ localId: l[1] });
-  else setView(["home", "list", "disc", "new"].includes(prefs.view) ? prefs.view : "home");
+  else if (location.hash === "#watchlist") setView("list");
+  else if (location.hash === "#new") setView("new");
+  else setView("home");
 }
 window.addEventListener("hashchange", () => { inAppNav = true; route(); });
 function goBack() {
