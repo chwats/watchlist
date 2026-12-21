@@ -31,5 +31,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Update IMDb ratings file"
-          git push
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push && break
+            echo "Push failed, retrying ($i)"; sleep 5
+          done
+          git status -sb | head -1
           gh api --method POST "/repos/${{ github.repository }}/pages/builds" || true
