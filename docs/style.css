@@ -274,3 +274,7 @@ select{appearance:none;-webkit-appearance:none;padding-right:38px;background-rep
 .gsresults .gst small{color:var(--muted)}
 .gsresults .gsmsg{cursor:default;color:var(--muted)}
 .gsearch input{appearance:none;-webkit-appearance:none}
+.revlinks{display:flex;flex-wrap:wrap;gap:8px}
+a.btn.revlink{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
+a.btn.revlink .ico{margin-right:0}
+a.btn.revlink .ico:last-child{color:var(--muted)}

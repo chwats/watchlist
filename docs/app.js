@@ -42,6 +42,26 @@ const svgIcon = (d, size) => { const s = document.createElementNS("http://www.w3
 const playIcon = () => svgIcon("M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z");
 const watchedBtn = (m, big, done) => h("button", { class: "btn watchedbtn" + (big ? "" : " small"), type: "button", title: "Watched. Click to mark as not watched.", "aria-label": "Watched. Click to mark as not watched.",
   onclick: () => { if (done) done(); patchMovie(m.id, { watched: "", rating: 0 }); } }, checkIcon(), "Watched");
+const strokeIcon = (paths, size) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", size || "16"); s.setAttribute("height", size || "16"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "ico");
+  s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
+  for (const d of paths) { const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); s.append(p); } return s; };
+const REV_ICONS = {
+  rt: ["M12 21.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z", "M12 6.5C10.5 4.5 8.5 4.2 7 5c1.1.3 1.8.9 2.1 1.6M12 6.5c1.5-2 3.5-2.3 5-1.5-1.1.3-1.8.9-2.1 1.6M12 6.5V3.5"],
+  mc: ["M4 5h16v11H9l-5 4z"],
+  imdb: ["M12 3.5l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.9l6-.9z"],
+  lb: ["M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", "M12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6z"],
+  ext: ["M14 4h6v6", "M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"] };
+function reviewLinks(d) {
+  const q = encodeURIComponent(d.title);
+  const link = (key, label, href) => h("a", { class: "btn revlink", href, target: "_blank", rel: "noopener" }, strokeIcon(REV_ICONS[key]), label, strokeIcon(REV_ICONS.ext, "14"));
+  return h("section", { class: "stack" }, h("h2", { class: "sec", text: "Read reviews" }),
+    h("div", { class: "revlinks" },
+      link("rt", "Rotten Tomatoes", "https://www.rottentomatoes.com/search?search=" + q),
+      link("mc", "Metacritic", "https://www.metacritic.com/search/" + q + "/"),
+      link("imdb", "IMDb", d.imdb_id && /^tt\d+$/.test(d.imdb_id) ? "https://www.imdb.com/title/" + d.imdb_id + "/reviews/" : "https://www.imdb.com/find/?q=" + q),
+      link("lb", "Letterboxd", "https://letterboxd.com/tmdb/" + d.id + "/")),
+    h("p", { class: "attr", text: "Opens in a new tab" }));
+}
 const checkIcon = () => svgIcon("M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z");
 const markBtn = (small, onclick, disabled) => h("button", { class: "btn" + (small ? " small" : ""), type: "button", disabled: disabled || null, onclick }, checkIcon(), "Watched");
 const onListBtn = (local, tmdbId, title, done) => h("button", { class: "pill onlist", type: "button", title: "Choose which lists it's in", onclick: () => { if (done) done(); openListPicker({ local, tmdbId, title }); } }, "On your list");
@@ -939,6 +959,7 @@ function renderDetail() {
       provGroup("Stream", pr.flatrate), provGroup("Free", [...(pr.free || []), ...(pr.ads || [])]),
       !(pr.flatrate || pr.free || pr.ads) ? h("p", { class: "msg", text: "Not streaming on any service listed for this country." }) : null,
       h("p", { class: "attr" }, "Availability data from JustWatch via TMDB. It can be out of date.")),
+    reviewLinks(d),
     cast.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Cast" }),
       h("div", { class: "cast" }, cast.map(c => h("div", { class: "castcard" },
         c.profile_path ? h("img", { src: IMG + "w185" + c.profile_path, alt: "", loading: "lazy" }) : h("span", { class: "nopic" }),
