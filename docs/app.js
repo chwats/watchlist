@@ -63,7 +63,7 @@ function reviewLinks(d) {
 }
 const checkIcon = () => svgIcon("M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z");
 const markBtn = (small, onclick, disabled) => h("button", { class: "btn" + (small ? " small" : ""), type: "button", disabled: disabled || null, onclick }, checkIcon(), "Watched");
-const onListBtn = (local, tmdbId, title, done) => h("button", { class: "pill onlist", type: "button", title: "Choose which lists it's in", onclick: () => { if (done) done(); openListPicker({ local, tmdbId, title }); } }, "On your list");
+const onListBtn = (local, tmdbId, title, done) => h("button", { class: "pill onlist", type: "button", title: "Choose which lists it's in", onclick: () => { if (done) done(); openListPicker({ local, tmdbId, title }); } }, bookmark(), "Watchlist");
 const withIcon0 = (ic, label) => [ic, label];
 const withIcon = label => [bookmark(), label];
 const fmtVotes = v => { const n = parseInt(String(v || "").replace(/\D/g, ""), 10); if (!n) return ""; return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); };
@@ -184,7 +184,7 @@ function globalSearch() {
       const local = state.movies.find(m => m.tmdbId === it.id), year = (it.release_date || "").slice(0, 4);
       return h("li", { role: "option", onmousedown: e => { e.preventDefault(); go(it); }, onmouseenter: () => { active = i; mark(); } },
         it.poster_path ? h("img", { src: IMG + "w92" + it.poster_path, alt: "", loading: "lazy" }) : h("span", { class: "nopic" }),
-        h("span", { class: "gst" }, h("b", { text: it.title }), h("small", { text: [year || null, langName(it.original_language) || null, local ? (local.watched ? "Watched" : "On your list") : null].filter(Boolean).join(" · ") })));
+        h("span", { class: "gst" }, h("b", { text: it.title }), h("small", { text: [year || null, langName(it.original_language) || null, local ? (local.watched ? "Watched" : "Watchlist") : null].filter(Boolean).join(" · ") })));
     }));
     list.hidden = false; input.setAttribute("aria-expanded", "true"); active = -1;
   };

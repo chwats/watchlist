@@ -278,3 +278,4 @@ select{appearance:none;-webkit-appearance:none;padding-right:38px;background-rep
 a.btn.revlink{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
 a.btn.revlink .ico{margin-right:0}
 a.btn.revlink .ico:last-child{color:var(--muted)}
+button.pill.onlist{gap:6px}
