@@ -570,6 +570,24 @@ async function loadProviders() {
   disc.providers = map; disc.providerRegion = state.region;
 }
 /* TMDB can't filter by IMDb score, so each film's IMDb score is looked up (and cached) and the list is cut to the chosen minimum */
+/* TMDB's discover filter can let through films whose real streaming list (the one on each film's page) doesn't include the chosen services, so every result is checked against that list */
+const provCache = new Map();
+async function onServices(items, names) {
+  const want = new Set(names), reg = state.region;
+  const out = await Promise.all(items.map(async it => {
+    const key = reg + ":" + it.id; let s = provCache.get(key);
+    if (!s) {
+      try {
+        const r = await enqueueTmdb(() => tmdb("/movie/" + it.id + "/watch/providers"));
+        const p = (r.results || {})[reg] || {};
+        s = new Set([...(p.flatrate || []), ...(p.free || []), ...(p.ads || [])].map(x => canon(x.provider_name))); provCache.set(key, s);
+      } catch (e) { return it; } // can't check: keep it rather than hide it
+    }
+    return [...s].some(n => want.has(n)) ? it : null;
+  }));
+  return out.filter(Boolean);
+}
+async function enqueueTmdb(fn) { return fn(); }
 async function filterImdb(items, min) {
   const out = await Promise.all(items.map(async it => {
     const id = await enqueue(() => getImdbId(it.id)); if (!id) return null;
@@ -627,16 +645,17 @@ async function runDiscover(reset) {
   }
   if (min) { q["vote_average.gte"] = String(Math.max(0, min - (idx ? 2 : 1.5))); if (!q["vote_count.gte"]) q["vote_count.gte"] = "50"; }
   try {
-    let added = 0, tries = 0; const maxTries = idx ? 15 : 5;
+    let added = 0, tries = 0; const maxTries = idx ? 15 : f.svc && !min ? 6 : 5;
     do {
       const r = await tmdb("/discover/movie", Object.assign({}, q, { page: String(disc.page + 1) }));
       if (t !== disc.token) return;
-      const res = !min ? (r.results || []) : idx ? (r.results || []).filter(it => { const e = idx.byId.get(it.id); return e && e.r >= min; }) : await filterImdb(r.results || [], min);
+      let res = !min ? (r.results || []) : idx ? (r.results || []).filter(it => { const e = idx.byId.get(it.id); return e && e.r >= min; }) : await filterImdb(r.results || [], min);
       if (t !== disc.token) return;
+      if (f.svc) { res = await onServices(res, f.svc === "__mine" ? state.myServices : [f.svc]); if (t !== disc.token) return; }
       disc.items = disc.items.concat(res); disc.page = r.page || disc.page + 1; disc.pages = Math.min(r.total_pages || 1, 500); disc.total = r.total_results || 0;
       added += res.length; tries++;
-      if (min && disc.page < disc.pages && added < 12 && tries < maxTries) renderDisc();
-    } while (min && added < 12 && disc.page < disc.pages && tries < maxTries && !disc.error);
+      if ((min || f.svc) && disc.page < disc.pages && added < 12 && tries < maxTries) renderDisc();
+    } while ((min || f.svc) && added < 12 && disc.page < disc.pages && tries < maxTries && !disc.error);
   } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load films. Try again in a moment."; }
   disc.loading = false; renderDisc();
 }
