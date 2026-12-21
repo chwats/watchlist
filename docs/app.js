@@ -40,6 +40,7 @@ const bookmark = () => { const s = document.createElementNS("http://www.w3.org/2
 const svgIcon = (d, size) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", size || "14"); s.setAttribute("height", size || "14"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "ico");
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); p.setAttribute("fill", "currentColor"); s.append(p); return s; };
 const playIcon = () => svgIcon("M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z");
+const onListPill = () => h("span", { class: "pill onlist", text: "On your list" });
 const withIcon0 = (ic, label) => [ic, label];
 const withIcon = label => [bookmark(), label];
 const fmtVotes = v => { const n = parseInt(String(v || "").replace(/\D/g, ""), 10); if (!n) return ""; return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); };
@@ -331,7 +332,7 @@ function htile(it) {
     h("a", { class: "tlink ttitle", href: "#m/" + it.id, text: it.title }),
     h("div", { class: "meta", text: [year || null, langName(it.original_language) || null].filter(Boolean).join(" · ") }),
     ratingsRow(it.id),
-    watched ? h("span", { class: "meta", text: "Watched" }) : local ? h("span", { class: "meta", text: "On your list" })
+    watched ? h("span", { class: "meta", text: "Watched" }) : local ? onListPill()
       : h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "Add to watchlist"));
 }
 function homeRow(sp) {
@@ -555,7 +556,7 @@ function dcard(it) {
   if (watched) actions.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))),
     h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Unwatch"));
   else {
-    actions.append(h("button", { class: "btn small" + (inList ? "" : " primary"), type: "button", disabled: inList || isBusy, onclick: () => addFromDiscover(it) }, inList ? "On your list" : isBusy ? "Adding…" : "Add to watchlist"),
+    actions.append(inList ? onListPill() : h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "Add to watchlist"),
       ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
         : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { if (!requireAuth("log what you've watched")) return; ratingOpen = key; renderDisc(); } }, "Mark watched"));
   }
@@ -800,7 +801,7 @@ function renderDetail() {
       ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
         : h("button", { class: "btn", type: "button", disabled: isBusy, onclick: () => { if (!requireAuth("log what you've watched")) return; ratingOpen = "t" + d.id; renderDetail(); } }, "Mark watched"));
   } else {
-    acts.append(h("span", { class: "pill", text: "On your list" }));
+    acts.append(onListPill());
     if (!local.watched) acts.append(
       ratingOpen === local.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), stars(local), h("button", { class: "btn small", type: "button", onclick: () => { ratingOpen = null; patchMovie(local.id, { watched: today() }); update(); } }, "Skip rating"))
         : h("button", { class: "btn primary", type: "button", onclick: () => { ratingOpen = local.id; update(); } }, "Mark watched"));
@@ -1059,7 +1060,7 @@ function popBody(d) {
   const act = fn => () => { closePop(); fn(); };
   const acts = h("div", { class: "pactions" },
     watched ? h("span", { class: "pill" }, "✓ Watched")
-      : local ? h("span", { class: "pill" }, "On your list")
+      : local ? onListPill()
       : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
     watched ? h("button", { class: "btn small", type: "button", onclick: act(() => patchMovie(local.id, { watched: "", rating: 0 })) }, "Unwatch")
       : h("button", { class: "btn small", type: "button", onclick: act(() => markWatchedFromDiscover(it, 0)) }, "✓ Watched"),

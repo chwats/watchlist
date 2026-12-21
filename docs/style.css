@@ -225,7 +225,6 @@ a.part{display:block;text-decoration:none;color:#fff;cursor:pointer}
 
 .rbadge .rv{display:flex;align-items:baseline;gap:6px}
 .dhead .actions .pill{min-height:40px;padding:0 14px;font-size:.85rem}
-.pactions .pill{min-height:34px;padding:0 12px}
 .btn .ico{vertical-align:-2px;margin-right:6px}
 a.plink2{color:inherit;text-decoration:none;border-bottom:1px solid transparent}
 a.plink2:hover,a.plink2:focus-visible{border-bottom-color:currentColor}
@@ -234,3 +233,6 @@ a.plink2:hover,a.plink2:focus-visible{border-bottom-color:currentColor}
 [hidden]{display:none!important}
 .discbar{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .discbar .field{min-width:180px}
+.pill.onlist{min-height:32px;padding:0 12px;font-size:.85rem;white-space:nowrap}
+.dhead .actions .pill.onlist{min-height:40px;padding:0 14px}
+.tile .pill.onlist{align-self:flex-start}
