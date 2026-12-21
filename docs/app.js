@@ -59,8 +59,7 @@ function reviewLinks(d) {
       link("rt", "Rotten Tomatoes", "https://www.rottentomatoes.com/search?search=" + q),
       link("mc", "Metacritic", "https://www.metacritic.com/search/" + q + "/"),
       link("imdb", "IMDb", d.imdb_id && /^tt\d+$/.test(d.imdb_id) ? "https://www.imdb.com/title/" + d.imdb_id + "/reviews/" : "https://www.imdb.com/find/?q=" + q),
-      link("lb", "Letterboxd", "https://letterboxd.com/tmdb/" + d.id + "/")),
-    h("p", { class: "attr", text: "Opens in a new tab" }));
+      link("lb", "Letterboxd", "https://letterboxd.com/tmdb/" + d.id + "/")));
 }
 const checkIcon = () => svgIcon("M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z");
 const markBtn = (small, onclick, disabled) => h("button", { class: "btn" + (small ? " small" : ""), type: "button", disabled: disabled || null, onclick }, checkIcon(), "Watched");
@@ -267,7 +266,6 @@ function build() {
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
     el.home, el.disc, el.newv, el.prompt, el.detail,
-    h("p", { class: "foot", text: "Availability can be out of date or wrong. Confirm on JustWatch before you plan a night around it." }),
     h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
       h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". Critic and audience scores from the OMDb API.")));
   prefs.view = "home"; update(); route();
@@ -976,8 +974,7 @@ function renderDetail() {
         acts)),
     h("section", { class: "stack" }, h("h2", { class: "sec", text: "Where to watch in " + ((REGIONS.find(r => r[0] === state.region) || [])[1] || state.region) }),
       provGroup("Stream", pr.flatrate), provGroup("Free", [...(pr.free || []), ...(pr.ads || [])]),
-      !(pr.flatrate || pr.free || pr.ads) ? h("p", { class: "msg", text: "Not streaming on any service listed for this country." }) : null,
-      h("p", { class: "attr" }, "Availability data from JustWatch via TMDB. It can be out of date.")),
+      !(pr.flatrate || pr.free || pr.ads) ? h("p", { class: "msg", text: "Not streaming on any service listed for this country." }) : null),
     reviewLinks(d),
     cast.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Cast" }),
       h("div", { class: "cast" }, cast.map(c => h("div", { class: "castcard" },
