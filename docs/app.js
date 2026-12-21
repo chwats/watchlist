@@ -224,7 +224,7 @@ function card(m) {
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
       else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
-  return h("article", { class: "card" }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
+  return h("article", { class: "card", "data-tmdb": m.tmdbId || null }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
     h("div", { class: "info" },
       h("div", {}, newTagRow(m), h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta })),
       ratingsRow(m.tmdbId),
@@ -294,7 +294,7 @@ async function openDiscover(f) {
 function htile(it) {
   const local = state.movies.find(m => m.tmdbId === it.id), watched = !!(local && local.watched), isBusy = busy.has("d" + it.id);
   const year = (it.release_date || "").slice(0, 4);
-  return h("article", { class: "tile" + (watched ? " seen" : "") },
+  return h("article", { class: "tile" + (watched ? " seen" : ""), "data-tmdb": it.id },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, h("img", { class: "poster-img", src: IMG + "w342" + it.poster_path, alt: "", loading: "lazy" })),
     h("a", { class: "tlink ttitle", href: "#m/" + it.id, text: it.title }),
     h("div", { class: "meta", text: [year || null, langName(it.original_language) || null].filter(Boolean).join(" · ") }),
@@ -496,7 +496,7 @@ function dcard(it) {
   }
   actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, inList ? "Lists" : "Add to list"),
     h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
-  return h("article", { class: "card" + (watched ? " seen" : "") },
+  return h("article", { class: "card" + (watched ? " seen" : ""), "data-tmdb": it.id },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), metaEl),
@@ -935,3 +935,81 @@ else {
     else { stopSync(); uid = null; showGate(); }
   });
 }
+
+/* ---------- hover popover: more detail when the pointer rests on a card ---------- */
+const pop = { el: null, open: 0, close: 0, anchor: null, token: 0 };
+const popOK = () => matchMedia("(hover: hover) and (pointer: fine)").matches && !($("#editor") && $("#editor").open);
+function closePop() {
+  clearTimeout(pop.open); clearTimeout(pop.close); pop.anchor = null; pop.token++;
+  if (pop.el) { pop.el.hidden = true; pop.el.replaceChildren(); }
+}
+function popPlace() {
+  const p = pop.el, a = pop.anchor; if (!p || !a || !a.isConnected) return;
+  const r = a.getBoundingClientRect(), w = Math.min(340, innerWidth - 16), ph = p.offsetHeight;
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+  const top = Math.max(8, Math.min(r.top + r.height / 2 - ph / 2, innerHeight - ph - 8));
+  p.style.width = w + "px"; p.style.left = left + "px"; p.style.top = top + "px";
+}
+function popBody(d) {
+  const id = d.id, title = d.title, local = state.movies.find(m => m.tmdbId === id), watched = !!(local && local.watched);
+  const it = { id, title };
+  const year = (d.release_date || "").slice(0, 4);
+  const meta = [year || null, certification(d) || null, fmtRun(d.runtime) || null, langName(d.original_language) || null].filter(Boolean).join(" · ");
+  const crew = (d.credits && d.credits.crew) || [], cast = ((d.credits && d.credits.cast) || []).slice(0, 3).map(c => c.name);
+  const dir = [...new Set(crew.filter(c => c.job === "Director").map(c => c.name))].slice(0, 2);
+  const credit = [dir.length ? "Directed by " + dir.join(", ") : null, cast.length ? cast.join(", ") : null].filter(Boolean).join(" · ");
+  const trailer = ((d.videos && d.videos.results) || []).find(v => v.site === "YouTube" && v.type === "Trailer" && /^[\w-]{6,20}$/.test(v.key));
+  const svc = providersFrom(d).services;
+  const act = fn => () => { closePop(); fn(); };
+  const acts = h("div", { class: "pactions" },
+    watched ? h("span", { class: "pill" }, "✓ Watched")
+      : local ? h("span", { class: "pill" }, "On your list")
+      : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
+    watched ? h("button", { class: "btn small", type: "button", onclick: act(() => patchMovie(local.id, { watched: "", rating: 0 })) }, "Unwatch")
+      : h("button", { class: "btn small", type: "button", onclick: act(() => markWatchedFromDiscover(it, 0)) }, "✓ Watched"),
+    h("button", { class: "btn small", type: "button", onclick: act(() => openListPicker({ local, tmdbId: id, title })) }, local ? "Lists" : "+ List"),
+    trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener" }, "▶ Trailer") : null,
+    h("a", { class: "btn small pmore", href: "#m/" + id, "aria-label": "More info about " + title, onclick: () => closePop() }, "More ›"));
+  const art = d.backdrop_path ? h("img", { class: "pback", src: IMG + "w780" + d.backdrop_path, alt: "" }) : d.poster_path ? h("img", { class: "pback", src: IMG + "w342" + d.poster_path, alt: "" }) : h("div", { class: "pback" });
+  return [h("div", { class: "part" }, art, h("a", { class: "ptitle", href: "#m/" + id, onclick: () => closePop(), text: title })),
+    h("div", { class: "pbody" }, acts,
+      meta ? h("div", { class: "pmeta", text: meta }) : null,
+      ratingsRow(id),
+      credit ? h("div", { class: "pmeta", text: credit }) : null,
+      (d.genres || []).length ? h("div", { class: "chips" }, d.genres.slice(0, 4).map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), onclick: () => closePop(), text: g.name }))) : null,
+      svc.length ? h("div", { class: "chips" }, svc.map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : h("div", { class: "pmeta", text: "Not streaming in " + state.region + " right now." }))];
+}
+async function openPop(a) {
+  const id = Number(a.dataset.tmdb); if (!id || !popOK() || !a.isConnected) return;
+  if (!pop.el) {
+    pop.el = h("div", { class: "popover", hidden: true });
+    pop.el.addEventListener("mouseenter", () => clearTimeout(pop.close));
+    pop.el.addEventListener("mouseleave", () => schedClose());
+    document.body.append(pop.el);
+  }
+  const t = ++pop.token; pop.anchor = a;
+  let d = detailCache.get(id);
+  if (!d) {
+    try { d = await tmdb("/movie/" + id, { append_to_response: "credits,videos,watch/providers,release_dates,similar", language: "en-US" }); detailCache.set(id, d); }
+    catch (e) { return; }
+  }
+  if (t !== pop.token || pop.anchor !== a || !a.isConnected) return;
+  pop.el.replaceChildren(...popBody(d)); pop.el.hidden = false; popPlace();
+}
+function schedClose() { clearTimeout(pop.close); pop.close = setTimeout(closePop, 140); }
+document.addEventListener("mouseover", e => {
+  if (!(e.target instanceof Element)) return;
+  if (pop.el && pop.el.contains(e.target)) { clearTimeout(pop.close); return; }
+  const a = e.target.closest("[data-tmdb]");
+  if (!a) { clearTimeout(pop.open); if (pop.anchor) schedClose(); return; }
+  clearTimeout(pop.close);
+  if (a === pop.anchor) return;
+  clearTimeout(pop.open); if (pop.anchor) closePop();
+  if (!popOK()) return;
+  pop.open = setTimeout(() => openPop(a), 400);
+});
+document.addEventListener("mouseout", e => { if (!pop.anchor && !pop.open) return; if (e.relatedTarget == null) { clearTimeout(pop.open); schedClose(); } });
+document.addEventListener("focusin", e => { const a = e.target instanceof Element && e.target.closest("[data-tmdb]"); if (a && a !== pop.anchor && !(pop.el && pop.el.contains(e.target))) { clearTimeout(pop.open); pop.open = setTimeout(() => openPop(a), 250); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
+window.addEventListener("scroll", () => { if (pop.anchor || pop.open) closePop(); }, true);
+window.addEventListener("hashchange", closePop);
