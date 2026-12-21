@@ -20,7 +20,7 @@ body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body);-webkit
 
 
 .wrap{max-width:1080px;margin:0 auto;padding:28px 16px 48px;display:flex;flex-direction:column;gap:20px}
-.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 h1{font:700 2.1rem/1.05 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
 .sub{margin:6px 0 0;color:var(--muted)}
 button,select,input,textarea{font:inherit;color:inherit}
