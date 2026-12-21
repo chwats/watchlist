@@ -87,10 +87,12 @@ async function tmdb(path, params = {}) {
   if (!r.ok) throw new Error("TMDB " + r.status);
   return r.json();
 }
+/* add-on versions sold through another store ("MGM+ Amazon Channel", "Roku Premium Channel"...) are hidden; they only add clutter */
+const isAddon = n => /\b(Amazon|Apple TV|Roku Premium|Roku|Prime Video|YouTube Primetime|YouTube|Hulu)\s+(Premium\s+)?Channels?$/i.test(n) && !/^(The )?Roku Channel$/i.test(n);
 const canon = n => ALIASES[n] || (n.startsWith("Amazon Prime Video") ? "Prime Video" : n.startsWith("Netflix") ? "Netflix" : n.startsWith("Peacock") ? "Peacock" : n.startsWith("Paramount") ? "Paramount+" : n);
 function providersFrom(d) {
   const r = (d["watch/providers"] && d["watch/providers"].results || {})[state.region] || {};
-  const names = [...(r.flatrate || []), ...(r.free || []), ...(r.ads || [])].map(p => canon(p.provider_name));
+  const names = [...(r.flatrate || []), ...(r.free || []), ...(r.ads || [])].filter(p => !isAddon(p.provider_name)).map(p => canon(p.provider_name));
   return { services: [...new Set(names)], rentBuy: !!((r.rent && r.rent.length) || (r.buy && r.buy.length)) };
 }
 async function tmdbDetails(id) {
@@ -562,7 +564,7 @@ async function loadProviders() {
   const map = {};
   try {
     const p = await tmdb("/watch/providers/movie", { watch_region: state.region, language: "en-US" });
-    for (const x of p.results || []) { const n = canon(x.provider_name); if (SERVICES.includes(n) && !/ (Amazon|Apple TV|Roku|Hulu|YouTube Premium|Prime Video) ?(Premium )?Channel/i.test(x.provider_name)) (map[n] = map[n] || []).push(x.provider_id); }
+    for (const x of p.results || []) { const n = canon(x.provider_name); if (SERVICES.includes(n) && !isAddon(x.provider_name)) (map[n] = map[n] || []).push(x.provider_id); }
   } catch (e) {}
   for (const [n, ids] of Object.entries(FALLBACK_IDS)) if (!map[n]) map[n] = ids.slice();
   disc.providers = map; disc.providerRegion = state.region;
@@ -578,7 +580,7 @@ async function onServices(items, names) {
       try {
         const r = await enqueueTmdb(() => tmdb("/movie/" + it.id + "/watch/providers"));
         const p = (r.results || {})[reg] || {};
-        s = new Set([...(p.flatrate || []), ...(p.free || []), ...(p.ads || [])].map(x => canon(x.provider_name))); provCache.set(key, s);
+        s = new Set([...(p.flatrate || []), ...(p.free || []), ...(p.ads || [])].filter(x => !isAddon(x.provider_name)).map(x => canon(x.provider_name))); provCache.set(key, s);
       } catch (e) { return it; } // can't check: keep it rather than hide it
     }
     return [...s].some(n => want.has(n)) ? it : null;
@@ -903,6 +905,7 @@ function certification(d) {
   return c ? c.certification : "";
 }
 function provGroup(label, list) {
+  list = (list || []).filter(p => !isAddon(p.provider_name));
   if (!list || !list.length) return null;
   return h("div", { class: "avail" }, h("span", { class: "lab", text: label }),
     h("div", { class: "chips" }, [...new Set(list.map(p => canon(p.provider_name)))].map(n => h("span", { class: "chip" + (mineSet().has(n) ? " mine" : "") }, (mineSet().has(n) ? "✓ " : "") + n))));
