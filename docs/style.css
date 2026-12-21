@@ -220,3 +220,5 @@ a.part{display:block;text-decoration:none;color:#fff;cursor:pointer}
 .pactions .btn{text-decoration:none;display:inline-flex;align-items:center}
 .pmeta{color:var(--muted);font-size:.88rem}
 .popover .ratings.compact{margin:0}
+.btn .ico{vertical-align:-2px;margin-right:6px}
+.pactions .btn .ico{margin-right:4px}

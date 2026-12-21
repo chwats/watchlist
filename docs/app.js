@@ -35,6 +35,10 @@ function h(tag, props, ...kids) {
 }
 const today = () => new Date().toLocaleDateString("en-CA");
 const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+const bookmark = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", "14"); s.setAttribute("height", "14"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "ico");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z"); p.setAttribute("fill", "currentColor"); s.append(p); return s; };
+const withIcon = label => [bookmark(), label];
+const fmtVotes = v => { const n = parseInt(String(v || "").replace(/\D/g, ""), 10); if (!n) return ""; return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n); };
 const fmtRun = m => m ? (m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m" : m + "m") : "";
 function toast(msg) { const t = $("#toast"); t.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = "", 4500); }
 const mineSet = () => new Set(state.myServices);
@@ -219,7 +223,7 @@ function card(m) {
       : h("button", { class: "btn small primary", type: "button", onclick: () => { ratingOpen = m.id; update(); } }, "Mark watched"));
   else actions.append(h("button", { class: "btn small", type: "button", onclick: () => patchMovie(m.id, { watched: "", rating: 0 }) }, "Back to queue"));
   actions.append(
-    h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local: m, title: m.title }) }, "Lists"),
+    h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local: m, title: m.title }) }, withIcon("Lists")),
     h("a", { class: "btn small", href: jwUrl(m.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"),
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await deleteDoc(movieDoc(m.id)); } catch (e) { toast("Couldn't remove it."); } }
@@ -494,7 +498,7 @@ function dcard(it) {
       ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
         : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => { ratingOpen = key; renderDisc(); } }, "Mark watched"));
   }
-  actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, inList ? "Lists" : "Add to list"),
+  actions.append(h("button", { class: "btn small", type: "button", onclick: () => openListPicker({ local, tmdbId: it.id, title: it.title }) }, withIcon(inList ? "Lists" : "Add to list")),
     h("a", { class: "btn small", href: jwUrl(it.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
   return h("article", { class: "card" + (watched ? " seen" : ""), "data-tmdb": it.id },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
@@ -596,9 +600,9 @@ function ratingsBox(d) {
   const show = r => {
     if (!r) return;
     box.replaceChildren(...[
-      r.imdb ? badge("IMDb", r.imdb + "/10", r.votes ? r.votes + " votes" : "", "https://www.imdb.com/title/" + d.imdb_id + "/", tone("imdb", r.imdb)) : null,
-      r.rt ? badge("Rotten Tomatoes", r.rt, "Critics", "https://www.rottentomatoes.com/search?search=" + encodeURIComponent(d.title), tone("rt", r.rt)) : null,
-      r.meta ? badge("Metacritic", r.meta + "/100", "Metascore", "https://www.metacritic.com/search/" + encodeURIComponent(d.title) + "/", tone("meta", r.meta)) : null
+      r.imdb ? badge("IMDb", r.imdb, fmtVotes(r.votes), "https://www.imdb.com/title/" + d.imdb_id + "/", tone("imdb", r.imdb)) : null,
+      r.rt ? badge("Rotten Tomatoes", r.rt, "", "https://www.rottentomatoes.com/search?search=" + encodeURIComponent(d.title), tone("rt", r.rt)) : null,
+      r.meta ? badge("Metacritic", r.meta + "/100", "", "https://www.metacritic.com/search/" + encodeURIComponent(d.title) + "/", tone("meta", r.meta)) : null
     ].filter(Boolean));
   };
   if (ratingsCache.has(d.imdb_id)) show(ratingsCache.get(d.imdb_id)); else getRatings(d.imdb_id).then(show);
@@ -716,7 +720,7 @@ function renderDetail() {
     else acts.append(h("span", { class: "seen-line" }, h("span", { text: "Watched " + fmtDate(local.watched) }), stars(local)),
       h("button", { class: "btn small", type: "button", onclick: () => patchMovie(local.id, { watched: "", rating: 0 }) }, "Back to queue"));
   }
-  acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, local ? "Lists" : "Add to list"));
+  acts.append(h("button", { class: "btn", type: "button", onclick: () => openListPicker({ local, tmdbId: d.id, title: d.title }) }, withIcon(local ? "Lists" : "Add to list")));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "Watch trailer"));
   acts.append(h("a", { class: "btn", href: jwUrl(d.title), target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, "JustWatch"));
   const similar = ((d.similar && d.similar.results) || []).filter(x => x.poster_path).slice(0, 8);
@@ -967,7 +971,7 @@ function popBody(d) {
       : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
     watched ? h("button", { class: "btn small", type: "button", onclick: act(() => patchMovie(local.id, { watched: "", rating: 0 })) }, "Unwatch")
       : h("button", { class: "btn small", type: "button", onclick: act(() => markWatchedFromDiscover(it, 0)) }, "✓ Watched"),
-    h("button", { class: "btn small", type: "button", onclick: act(() => openListPicker({ local, tmdbId: id, title })) }, local ? "Lists" : "+ List"),
+    h("button", { class: "btn small", type: "button", onclick: act(() => openListPicker({ local, tmdbId: id, title })) }, withIcon(local ? "Lists" : "List")),
     trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", title: "Watch trailer", "aria-label": "Watch trailer" }, "▶") : null,
     null);
   const art = d.backdrop_path ? h("img", { class: "pback", src: IMG + "w780" + d.backdrop_path, alt: "" }) : d.poster_path ? h("img", { class: "pback", src: IMG + "w342" + d.poster_path, alt: "" }) : h("div", { class: "pback" });
