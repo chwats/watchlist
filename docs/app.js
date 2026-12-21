@@ -967,7 +967,7 @@ function renderDetail() {
     facts.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Details" }),
       h("dl", { class: "facts" }, facts.map(([k, v]) => h("div", {}, h("dt", { text: k }), h("dd", { text: v }))))) : null,
     similar.length ? h("section", { class: "stack" }, h("h2", { class: "sec", text: "Similar films" }),
-      h("div", { class: "mini" }, similar.map(x => h("a", { href: "#m/" + x.id, class: "minicard" }, h("img", { src: IMG + "w185" + x.poster_path, alt: "", loading: "lazy" }), h("span", { text: x.title }))))) : null);
+      h("div", { class: "mini" }, similar.map(x => h("a", { href: "#m/" + x.id, class: "minicard", "data-tmdb": x.id }, h("img", { class: "plink", src: IMG + "w185" + x.poster_path, alt: "", loading: "lazy" }), h("span", { text: x.title }))))) : null);
 }
 
 /* ---------- custom lists (names live in your settings record; each film stores the ids of its lists) ---------- */
