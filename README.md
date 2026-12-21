@@ -1,4 +1,4 @@
-# Movie watchlist
+# Movie Watchlist
 
 A personal watchlist in the spirit of Letterboxd and JustWatch. Add films, see posters and where they stream (TMDB, with data from JustWatch), mark them watched and rate them. Hosted on GitHub Pages, stored in Firebase Firestore, sign-in with Google.
 

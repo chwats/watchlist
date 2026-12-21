@@ -174,3 +174,16 @@ a.chip:hover,a.chip:focus-visible{border-color:var(--accent);color:var(--accent)
 .checks{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
 .lchip{border-style:dashed;background:transparent}
 .lchip:hover{border-color:var(--accent);color:var(--accent)}
+
+.brand{display:inline-flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+.brand img{display:block;border-radius:9px}
+a.brand:hover span,a.brand:focus-visible span{text-decoration:underline}
+.rowhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.hrow{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
+.tile{flex:0 0 150px;min-width:0;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px}
+.tile .poster-img{width:100%}
+.ttitle{font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .btn{align-self:flex-start}
+.tile.seen{opacity:.55;transition:opacity .15s}
+.tile.seen:hover,.tile.seen:focus-within{opacity:1}
+.gate h1{margin:0}
