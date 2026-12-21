@@ -157,10 +157,18 @@ function build() {
   SERVICES.forEach(s => el.chips.append(h("button", { class: "chip", type: "button", "data-s": s, "aria-pressed": "false", text: s, onclick: () => {
     const next = state.myServices.includes(s) ? state.myServices.filter(x => x !== s) : [...state.myServices, s];
     state.myServices = next; update(); saveSettings({ myServices: next }); } })));
-  const svc = h("details", { class: "svc" }, h("summary", { text: "My streaming services" }),
-    h("div", { class: "svc-body" },
-      h("p", { text: "Pick the services you pay for. Films on them get a green mark, and you can filter the list to just those." }), el.chips,
-      h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region)));
+  const svcBody = h("div", { class: "svc-body" },
+    h("p", { text: "Pick the services you pay for. Films on them get a green mark, and you can filter the list to just those." }), el.chips,
+    h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region));
+  const openServices = () => {
+    const ed = $("#editor");
+    ed.replaceChildren(h("div", { class: "ed" }, h("h2", { text: "My streaming services" }), svcBody,
+      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn primary", type: "button", onclick: () => ed.close() }, "Done"))));
+    ed.showModal();
+  };
+  const NAV_ICONS = { home: "M12 3 2 12h3v8h5v-6h4v6h5v-8h3z", list: "M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z",
+    disc: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+    new: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z" };
   el.tabs = h("div", { class: "tabs", role: "group", "aria-label": "Show" }, [["queue", "To watch"], ["seen", "Watched"], ["all", "All"]].map(([k, l]) =>
     h("button", { type: "button", "data-t": k, onclick: () => { prefs.tab = k; savePrefs(); update(); } }, l, h("span", { class: "n" }))));
   el.q = h("input", { type: "text", id: "q", class: "grow", placeholder: "Search title, director or genre", "aria-label": "Search", value: prefs.q,
@@ -171,8 +179,9 @@ function build() {
   el.mine = h("input", { type: "checkbox", id: "mine", checked: prefs.onlyMine, onchange: e => { prefs.onlyMine = e.target.checked; savePrefs(); renderList(); } });
   el.list = h("div", { class: "grid" });
   el.listBar = h("div", { class: "listbar" });
-  el.nav = h("div", { class: "tabs", role: "group", "aria-label": "View", style: "align-self:flex-start" },
-    [["home", "Home"], ["list", "Watchlist"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); if (k === "disc") openDiscover({}); else setView(k); } }, l, k === "new" ? h("span", { class: "n" }) : null)));
+  el.nav = h("nav", { class: "mainnav", "aria-label": "Main" },
+    [["home", "Home"], ["list", "Watchlist"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); if (k === "disc") openDiscover({}); else setView(k); } }, svgIcon(NAV_ICONS[k], "18"), h("span", { text: l }), k === "new" ? h("span", { class: "n" }) : null)));
+  const svcBtn = h("button", { class: "btn small svcbtn", type: "button", onclick: openServices, title: "Choose your streaming services and country" }, svgIcon("M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18z", "15"), "My services");
   el.disc = discoverView();
   el.newv = h("div", { class: "stack", hidden: true });
   el.prompt = h("div", { class: "stack", hidden: true }, h("h2", { class: "sec", text: "Sign in to keep your watchlist" }),
@@ -182,13 +191,12 @@ function build() {
   el.detail = h("div", { class: "stack", hidden: true });
   const user = auth.currentUser;
   app.append(h("div", { class: "wrap" },
-    h("header", { class: "top" }, h("div", {}, h("h1", {}, h("a", { class: "brand", href: location.pathname + location.search, title: "Go to the home page", onclick: e => { e.preventDefault(); goHome(); } }, h("img", { src: "favicon.svg", alt: "", width: "40", height: "40" }), h("span", { text: "Movie Watchlist" }))), el.sub),
+    h("header", { class: "top" }, h("div", {}, h("h1", {}, h("a", { class: "brand", href: location.pathname + location.search, title: "Go to the home page", onclick: e => { e.preventDefault(); goHome(); } }, h("img", { src: "favicon.svg", alt: "", width: "40", height: "40" }), h("span", { text: "Movie Watchlist" })))),
       h("div", { class: "row" }, uid ? [
         h("span", { class: "acct", text: user && (user.email || user.displayName) || "" }),
-        h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out"),
-        h("button", { class: "btn primary", type: "button", onclick: () => openEditor(null) }, "Add a movie")]
+        h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out")]
         : h("button", { class: "btn primary", type: "button", onclick: signIn }, "Sign in with Google"))),
-    el.nav, svc,
+    h("div", { class: "navrow" }, el.nav, svcBtn),
     h("div", { class: "stack", id: "v-list" }, el.listBar,
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),

@@ -242,3 +242,15 @@ a.plink2:hover,a.plink2:focus-visible{border-bottom-color:currentColor}
 .tile .btn.watchedbtn{align-self:flex-start}
 button.pill.onlist{background:transparent;font-family:inherit;font-weight:600;cursor:pointer}
 button.pill.onlist:hover{background:color-mix(in srgb,var(--gold) 14%,transparent)}
+
+.navrow{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
+.mainnav{display:flex;gap:2px;flex-wrap:wrap}
+.mainnav button{display:inline-flex;align-items:center;gap:8px;background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;margin-bottom:-1px;padding:12px 16px;min-height:48px;font-size:1rem;font-weight:600;color:var(--muted)}
+.mainnav button:hover{color:var(--ink)}
+.mainnav button[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.mainnav button[aria-pressed="true"] svg{color:var(--accent)}
+.mainnav .n{font-size:.75rem;font-weight:700;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:0 7px;line-height:1.5;margin-left:0!important}
+.mainnav .n:empty{display:none}
+.svcbtn{display:inline-flex;align-items:center;gap:7px;color:var(--muted);background:transparent;border-color:transparent;white-space:nowrap}
+.svcbtn:hover{color:var(--ink);border-color:var(--line)}
+.ed .svc-body{padding:0}
