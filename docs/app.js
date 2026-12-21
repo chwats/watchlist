@@ -170,7 +170,7 @@ function build() {
   el.list = h("div", { class: "grid" });
   el.listBar = h("div", { class: "listbar" });
   el.nav = h("div", { class: "tabs", role: "group", "aria-label": "View", style: "align-self:flex-start" },
-    [["home", "Home"], ["list", "My list"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); setView(k); } }, l, k === "new" ? h("span", { class: "n" }) : null)));
+    [["home", "Home"], ["list", "Watchlist"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); if (k === "disc") openDiscover({}); else setView(k); } }, l, k === "new" ? h("span", { class: "n" }) : null)));
   el.disc = discoverView();
   el.newv = h("div", { class: "stack", hidden: true });
   el.prompt = h("div", { class: "stack", hidden: true }, h("h2", { class: "sec", text: "Sign in to keep your watchlist" }),
@@ -318,9 +318,9 @@ async function openDiscover(f) {
   const hadPerson = !!disc.person; disc.person = null;
   window.scrollTo(0, 0);
   await loadGenres();
-  disc.f = Object.assign({ genre: "", from: "", to: "", svc: "", cert: "", sort: "popularity.desc" }, f);
+  disc.f = Object.assign({ genre: "", from: "", to: "", svc: "", cert: "", imdb: "", sort: "popularity.desc" }, f);
   el.dGenre.value = disc.f.genre;
-  [["#d-from", disc.f.from], ["#d-to", disc.f.to], ["#d-svc", disc.f.svc], ["#d-cert", disc.f.cert], ["#d-sort", disc.f.sort]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
+  [["#d-from", disc.f.from], ["#d-to", disc.f.to], ["#d-svc", disc.f.svc], ["#d-cert", disc.f.cert], ["#d-imdb", disc.f.imdb], ["#d-sort", disc.f.sort]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
   const wasStarted = disc.started;
   setView("disc");
   if (wasStarted || hadPerson) runDiscover(true);
@@ -428,12 +428,12 @@ async function markWatchedFromDiscover(it, rating) {
 
 /* ---------- discover (browse by year, genre, streaming service) ---------- */
 const disc = { auto: 0, genres: null, providers: null, providerRegion: "", page: 0, pages: 1, total: 0, token: 0, items: [], loading: false, error: "",
-  f: { genre: "", from: "", to: "", svc: "", cert: "", sort: "popularity.desc" } };
+  f: { genre: "", from: "", to: "", svc: "", cert: "", imdb: "", sort: "popularity.desc" } };
 /* the Discover filters live in the address (#d?genre=18&from=1990...) so a link can be shared */
 function discHash() {
   if (disc.person) return "#p/" + disc.person.id + "/" + disc.person.role + "/" + encodeURIComponent(disc.person.name);
   const p = new URLSearchParams();
-  for (const k of ["genre", "from", "to", "svc", "cert", "sort"]) { const v = disc.f[k]; if (v && v !== "__mine" && !(k === "sort" && v === "popularity.desc")) p.set(k, v); }
+  for (const k of ["genre", "from", "to", "svc", "cert", "imdb", "sort"]) { const v = disc.f[k]; if (v && v !== "__mine" && !(k === "sort" && v === "popularity.desc")) p.set(k, v); }
   const s = p.toString(); return "#d" + (s ? "?" + s : "");
 }
 function syncDiscUrl() {
@@ -447,6 +447,7 @@ function discFromHash(q) {
   for (const k of ["from", "to"]) if (/^\d{4}$/.test(p.get(k) || "")) f[k] = p.get(k);
   if (SERVICES.includes(p.get("svc"))) f.svc = p.get("svc");
   if (/^[\w-]{1,10}$/.test(p.get("cert") || "")) f.cert = p.get("cert");
+  if (["6", "6.5", "7", "7.5", "8", "8.5"].includes(p.get("imdb"))) f.imdb = p.get("imdb");
   if (["vote_average.desc", "primary_release_date.desc"].includes(p.get("sort"))) f.sort = p.get("sort");
   return f;
 }
@@ -489,6 +490,16 @@ async function loadProviders() {
   for (const [n, ids] of Object.entries(FALLBACK_IDS)) if (!map[n]) map[n] = ids.slice();
   disc.providers = map; disc.providerRegion = state.region;
 }
+/* TMDB can't filter by IMDb score, so each film's IMDb score is looked up (and cached) and the list is cut to the chosen minimum */
+async function filterImdb(items, min) {
+  const out = await Promise.all(items.map(async it => {
+    const id = await enqueue(() => getImdbId(it.id)); if (!id) return null;
+    const r = await enqueue(() => getRatings(id));
+    return r && r.imdb && parseFloat(r.imdb) >= min ? it : null;
+  }));
+  if (omdbLimited) disc.error = "The IMDb score lookups hit today's limit, so this filter can't finish. Try again tomorrow, or set IMDb score back to Any.";
+  return out.filter(Boolean);
+}
 async function runDiscover(reset) {
   if (!TMDB_API_KEY) return;
   syncDiscUrl();
@@ -510,10 +521,19 @@ async function runDiscover(reset) {
     if (!ids.length) { disc.loading = false; disc.error = f.svc === "__mine" && !state.myServices.length ? "Pick your streaming services above first." : "That service isn't listed for " + state.region + "."; renderDisc(); return; }
     Object.assign(q, { watch_region: state.region, with_watch_providers: ids.join("|"), with_watch_monetization_types: "flatrate|free|ads" });
   }
+  const min = f.imdb ? Number(f.imdb) : 0;
+  if (min) { q["vote_average.gte"] = String(Math.max(0, min - 1.5)); if (!q["vote_count.gte"]) q["vote_count.gte"] = "50"; }
   try {
-    const r = await tmdb("/discover/movie", q);
-    if (t !== disc.token) return;
-    disc.items = disc.items.concat(r.results || []); disc.page = r.page || disc.page + 1; disc.pages = Math.min(r.total_pages || 1, 500); disc.total = r.total_results || 0;
+    let added = 0, tries = 0;
+    do {
+      const r = await tmdb("/discover/movie", Object.assign({}, q, { page: String(disc.page + 1) }));
+      if (t !== disc.token) return;
+      const res = min ? await filterImdb(r.results || [], min) : (r.results || []);
+      if (t !== disc.token) return;
+      disc.items = disc.items.concat(res); disc.page = r.page || disc.page + 1; disc.pages = Math.min(r.total_pages || 1, 500); disc.total = r.total_results || 0;
+      added += res.length; tries++;
+      if (min && disc.page < disc.pages && added < 12 && tries < 5) renderDisc();
+    } while (min && added < 12 && disc.page < disc.pages && tries < 5 && !disc.error);
   } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load films. Try again in a moment."; }
   disc.loading = false; renderDisc();
 }
@@ -524,6 +544,7 @@ function discoverView() {
     h("input", { type: "number", id, min: 1900, max: 2100, placeholder: "Any", oninput: e => { clearTimeout(timer); const v = e.target.value.trim(); timer = setTimeout(() => { if (v === "" || /^\d{4}$/.test(v)) { disc.f[key] = v; runDiscover(true); } }, 600); } }));
   const sortField = sel("d-sort", "Sort by", [["popularity.desc", "Most popular"], ["vote_average.desc", "Highest rated"], ["primary_release_date.desc", "Newest"]], "sort");
   const certField = sel("d-cert", "Age rating", [["", "Any rating"]], "cert"); el.dCert = certField.querySelector("select");
+  const imdbField = OMDB_API_KEY ? sel("d-imdb", "IMDb score", [["", "Any score"], ["6", "6+"], ["6.5", "6.5+"], ["7", "7+"], ["7.5", "7.5+"], ["8", "8+"], ["8.5", "8.5+"]], "imdb") : null;
   const genreField = sel("d-genre", "Genre", [["", "Any genre"]], "genre"); el.dGenre = genreField.querySelector("select");
   const hide = h("input", { type: "checkbox", id: "d-hide", checked: prefs.hideWatched, onchange: e => { prefs.hideWatched = e.target.checked; savePrefs(); disc.auto = 0; renderDisc(); } });
   el.dPerson = h("div", { class: "personbar", hidden: true }); el.dGrid = h("div", { class: "grid" }); el.dMsg = h("p", { class: "msg", "aria-live": "polite" });
@@ -531,7 +552,7 @@ function discoverView() {
   return h("div", { class: "stack", hidden: true },
     el.dFilters = h("div", { class: "filters" }, genreField, yr("d-from", "From year", "from"), yr("d-to", "To year", "to"),
       sel("d-svc", "Streaming on", [["", "Anywhere"], ["__mine", "My services"], ...SERVICES.map(s => [s, s])], "svc"),
-      certField),
+      certField, imdbField),
     h("div", { class: "discbar" }, h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), el.dSort = sortField), el.dPerson, el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
 }
 /* year · age rating · runtime for a Discover card; the last two need one extra TMDB lookup, done lazily and remembered for 30 days */
@@ -569,13 +590,19 @@ function dcard(it) {
       gnames.length ? h("div", { class: "chips" }, gnames.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
       actions));
 }
+function matchText(shownCount, more) {
+  if (disc.f.imdb) return shownCount + " films with an IMDb score of " + disc.f.imdb + "+" + (more ? " so far" : "");
+  const n = disc.total; if (n >= 10000) { const r = Math.floor(n / 1000) * 1000; return (n > r ? "Over " : "") + r.toLocaleString() + " films match"; }
+  return n.toLocaleString() + " films match";
+}
 function renderDisc() {
   if (!el.dGrid) return;
   if (!TMDB_API_KEY) { el.dMsg.textContent = "Browsing needs a TMDB key in config.js."; el.dGrid.replaceChildren(); el.dMore.hidden = true; return; }
   el.dFilters.hidden = !!disc.person; el.dSort.hidden = !!disc.person; el.dPerson.hidden = !disc.person;
   if (disc.person) el.dPerson.replaceChildren(h("span", {}, (ROLES[disc.person.role]) + " ", h("b", { text: disc.person.name })), h("button", { class: "btn small", type: "button", onclick: () => { disc.person = null; runDiscover(true); } }, "← Back to browse"));
+  const more0 = disc.page < disc.pages && disc.items.length;
   const shown = prefs.hideWatched ? disc.items.filter(it => !isWatched(it.id)) : disc.items, hidden = disc.items.length - shown.length;
-  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? disc.total.toLocaleString() + " films match" + (hidden ? " · " + hidden + " watched hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every film loaded so far is one you've watched." : "No films match these filters.") : "");
+  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? matchText(shown.length, more0) + (hidden ? " · " + hidden + " watched hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every film loaded so far is one you've watched." : "No films match these filters.") : "");
   el.dGrid.replaceChildren(...shown.map(dcard));
   const more = disc.page < disc.pages && disc.items.length;
   el.dMore.hidden = !more; el.dMore.disabled = disc.loading; el.dMore.textContent = disc.loading ? "Loading…" : "Load more";
@@ -717,9 +744,9 @@ async function showGenre(name) {
   await loadGenres();
   const g = (disc.genres || []).find(x => x.name.toLowerCase() === name.toLowerCase());
   if (!g) { toast("Couldn't find the genre " + name + "."); setView("disc"); return; }
-  disc.f = { genre: String(g.id), from: "", to: "", svc: "", cert: "", sort: "popularity.desc" };
+  disc.f = { genre: String(g.id), from: "", to: "", svc: "", cert: "", imdb: "", sort: "popularity.desc" };
   el.dGenre.value = disc.f.genre;
-  [["#d-from", ""], ["#d-to", ""], ["#d-svc", ""], ["#d-cert", ""], ["#d-sort", "popularity.desc"]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
+  [["#d-from", ""], ["#d-to", ""], ["#d-svc", ""], ["#d-cert", ""], ["#d-imdb", ""], ["#d-sort", "popularity.desc"]].forEach(([q, v]) => { const x = $(q); if (x) x.value = v; });
   const wasStarted = disc.started;
   setView("disc");
   if (wasStarted) runDiscover(true);
