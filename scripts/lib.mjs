@@ -6,12 +6,14 @@ const ALIASES = { "Max": "HBO Max", "HBO Max": "HBO Max", "Disney Plus": "Disney
   "YouTube Free": "YouTube", "YouTube Premium": "YouTube", "The Criterion Channel": "Criterion Channel" };
 export const NEW_DAYS = 14;
 
+/** Add-on versions sold through another store ("MGM+ Amazon Channel", "Apple TV channel"...) are never kept. */
+export const isAddon = n => /\b(Amazon|Apple TV|Roku Premium|Roku|Prime Video|YouTube Primetime|YouTube|Hulu)\s+(Premium\s+)?Channels?$/i.test(n) && !/^(The )?Roku Channel$/i.test(n);
 export const canon = n => ALIASES[n] || (n.startsWith("Amazon Prime Video") ? "Prime Video" : n.startsWith("Netflix") ? "Netflix" : n.startsWith("Peacock") ? "Peacock" : n.startsWith("Paramount") ? "Paramount+" : n);
 
 /** Streaming services (subscription, free and ad-supported) for one country, from a TMDB movie response. */
 export function providersFrom(d, region) {
   const r = ((d["watch/providers"] && d["watch/providers"].results) || {})[region] || {};
-  const names = [...(r.flatrate || []), ...(r.free || []), ...(r.ads || [])].map(p => canon(p.provider_name));
+  const names = [...(r.flatrate || []), ...(r.free || []), ...(r.ads || [])].filter(p => !isAddon(p.provider_name)).map(p => canon(p.provider_name));
   return { services: [...new Set(names)], rentBuy: !!((r.rent && r.rent.length) || (r.buy && r.buy.length)) };
 }
 
