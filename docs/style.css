@@ -290,3 +290,4 @@ button.chip.hidchip:disabled{opacity:.7;cursor:default}
 .btn.skipbtn.on{color:var(--ink);border-color:var(--ink)}
 .btn.watchedbtn{color:var(--ink);border-color:var(--ink);border-radius:8px;font-weight:600}
 .btn.watchedbtn:hover{background:var(--surface);border-color:var(--ink);color:var(--ink)}
+.hiderow{display:flex;gap:8px;align-items:center}.hiderow input{flex:1;min-width:0}.hiderow .btn{white-space:nowrap}

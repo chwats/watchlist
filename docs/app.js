@@ -133,7 +133,7 @@ function startSync() {
     state.movies = snap.docs.map(d => { const o = Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }); o.wl = o.wl === undefined ? !o.watched : !!o.wl; o.skip = !!o.skip; o.services = (o.services || []).filter(s => !isAddon(s)); return o; }); // wl = on the watchlist; watched is separate, a film can be both
     got.movies = true; maybeAuto();
     if (el.list) update();
-  }, () => toast("Couldn't load your films. Check the Firestore rules."));
+  }, () => toast("Couldn't load your movies. Check the Firestore rules."));
 }
 function applySettings(d) {
   {
@@ -155,7 +155,7 @@ function showGate(msg) {
   const app = $("#app"); app.replaceChildren(); Object.keys(el).forEach(k => delete el[k]);
   app.append(h("div", { class: "gate" },
     h("h1", {}, h("span", { class: "brand" }, h("img", { src: "favicon.svg", alt: "", width: "40", height: "40" }), h("span", { text: "Movie Watchlist" }))),
-    h("p", { class: "sub", text: msg || "Keep a list of films you want to see, check where they stream, and log what you watched." }),
+    h("p", { class: "sub", text: msg || "Keep a list of movies you want to see, check where they stream, and log what you watched." }),
     configured ? h("button", { class: "btn primary", type: "button", onclick: async () => {
       try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
     } }, "Sign in with Google") : h("p", { class: "msg", text: "Firebase isn't configured yet. Add your project's settings to config.js, as the README explains." })));
@@ -183,7 +183,7 @@ function globalSearch() {
   const go = it => { close(); input.value = ""; items = []; input.blur(); location.hash = "#m/" + it.id; };
   const mark = () => [...list.children].forEach((li, i) => li.classList.toggle("on", i === active));
   const draw = msg => {
-    if (!items.length) { list.replaceChildren(h("li", { class: "gsmsg", text: msg || "No films found." })); }
+    if (!items.length) { list.replaceChildren(h("li", { class: "gsmsg", text: msg || "No movies found." })); }
     else list.replaceChildren(...items.map((it, i) => {
       const local = state.movies.find(m => m.tmdbId === it.id), year = (it.release_date || "").slice(0, 4);
       return h("li", { role: "option", onmousedown: e => { e.preventDefault(); go(it); }, onmouseenter: () => { active = i; mark(); } },
@@ -243,18 +243,25 @@ function build() {
     if (!hui.box) {
       hui.q = h("input", { type: "search", placeholder: "Search services", "aria-label": "Search services", oninput: e => { hideQ = e.target.value; renderHide(); } });
       hui.chips = h("div", { class: "chips hidechips" });
+      hui.all = h("button", { class: "btn small", type: "button", onclick: () => {
+        const vis = hui.names.filter(n => !hui.q.value.trim() || n.toLowerCase().includes(hui.q.value.trim().toLowerCase()));
+        const allHidden = vis.every(n => (state.hidden || []).includes(n));
+        state.hidden = allHidden ? (state.hidden || []).filter(n => !vis.includes(n)) : [...new Set([...(state.hidden || []), ...vis])]; saveHide(); } });
       hui.cb = h("input", { type: "checkbox", id: "only-mine-svc", onchange: e => { state.onlyMineSvc = e.target.checked; saveHide(); } });
       hui.note = h("small", { class: "meta" });
       hui.box = true;
       hideBox.replaceChildren(
-        h("h3", { class: "svc-h", text: "Hide from film cards" }),
-        h("p", { class: "msg", text: "Tap a service you'll never use and it disappears from every film card. Your own services always show." }),
-        hui.q, hui.chips,
+        h("h3", { class: "svc-h", text: "Hide from movie cards" }),
+        h("p", { class: "msg", text: "Tap a service you'll never use and it disappears from every movie card. Your own services always show." }),
+        h("div", { class: "hiderow" }, hui.q, hui.all),
+        hui.chips,
         h("label", { class: "toggle", for: "only-mine-svc" }, hui.cb, "Show only my services (hide all others)"), hui.note);
     }
     const names = new Set([...base, ...state.movies.flatMap(m => m.services || []), ...(state.hidden || [])]);
     const list = [...names].filter(n => n && !mineSet().has(n)).sort((x, y) => x.localeCompare(y));
     const q = hideQ.trim().toLowerCase(), only = !!state.onlyMineSvc, top = hui.chips.scrollTop;
+    hui.names = list; const vis = list.filter(n => !q || n.toLowerCase().includes(q));
+    hui.all.textContent = vis.length && vis.every(n => (state.hidden || []).includes(n)) ? "Unhide all" : "Hide all"; hui.all.disabled = only || !vis.length || null;
     const shown = list.filter(n => showSvc(n)).length;
     hui.cb.checked = only;
     hui.chips.replaceChildren(...list.filter(n => !q || n.toLowerCase().includes(q)).map(n => {
@@ -267,7 +274,7 @@ function build() {
   }
   const saveHide = () => { update(); saveSettings({ hiddenServices: state.hidden, onlyMineSvc: !!state.onlyMineSvc }); renderHide(); };
   const svcBody = h("div", { class: "svc-body" },
-    h("p", { text: "Pick the services you pay for. Films on them get a green mark, and you can filter the list to just those." }), el.chips,
+    h("p", { text: "Pick the services you pay for. Movies on them get a green mark, and you can filter the list to just those." }), el.chips,
     h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region), hideBox);
   const openServices = () => {
     const ed = $("#editor");
@@ -294,7 +301,7 @@ function build() {
   el.disc = discoverView();
   el.newv = h("div", { class: "stack", hidden: true });
   el.prompt = h("div", { class: "stack", hidden: true }, h("h2", { class: "sec", text: "Sign in to keep your watchlist" }),
-    h("p", { class: "msg", text: "Browsing films is open to everyone. Sign in with Google to save a watchlist, log what you've watched, make lists and get \"New on\" alerts." }),
+    h("p", { class: "msg", text: "Browsing movies is open to everyone. Sign in with Google to save a watchlist, log what you've watched, make lists and get \"New on\" alerts." }),
     h("div", {}, h("button", { class: "btn primary", type: "button", onclick: signIn }, "Sign in with Google")));
   el.home = h("div", { class: "stack", hidden: true });
   el.detail = h("div", { class: "stack", hidden: true });
@@ -311,7 +318,7 @@ function build() {
       h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
     el.home, el.disc, el.newv, el.prompt, el.detail,
-    h("p", { class: "attr" }, "Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
+    h("p", { class: "attr" }, "Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
       h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". Critic and audience scores from the OMDb API.")));
   prefs.view = "home"; update(); route();
 }
@@ -323,7 +330,7 @@ const stat = (l, v) => h("div", { class: "stat" }, h("dt", { text: l }), h("dd",
 function renderStats() {
   const q = queue();
   const ln = queue().length; const cl = state.lists.find(l => l.id === prefs.list);
-  el.sub.textContent = !uid ? "Browse films freely. Sign in to keep a watchlist." : ln ? ln + (ln === 1 ? " film" : " films") + (cl ? " in " + cl.name : " on your list") : cl ? "Nothing in " + cl.name + " yet" : "Nothing here yet";
+  el.sub.textContent = !uid ? "Browse movies freely. Sign in to keep a watchlist." : ln ? ln + (ln === 1 ? " movie" : " movies") + (cl ? " in " + cl.name : " on your list") : cl ? "Nothing in " + cl.name + " yet" : "Nothing here yet";
   el.stats.replaceChildren(stat("To watch", String(q.length)),
     stat("On my services", state.myServices.length ? String(q.filter(onMine).length) : "Set services"));
 }
@@ -382,14 +389,14 @@ function card(m) {
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta }), newTagRow(m)),
       ratingsRow(m.tmdbId),
       m.wl ? listChips(m) : null,
-      (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " films", text: g }))) : null,
+      (m.genres || []).length ? h("div", { class: "chips" }, m.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g), title: "Browse " + g + " movies", text: g }))) : null,
       m.notes ? h("p", { class: "note", text: m.notes }) : null,
       m.watched ? h("div", { class: "seen-line" }, watchedBtn(m), stars(m)) : null,
       avail, actions));
 }
 function renderList() {
   const r = visible();
-  el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? (prefs.list && !scoped().length ? "Nothing in this list yet. Use the Lists button on a film to add it." : "No films match. Clear the search or turn off the services filter.") : "Your list is empty. Add a film you want to see.")]));
+  el.list.replaceChildren(...(r.length ? r.map(card) : [h("div", { class: "empty" }, state.movies.length ? (prefs.list && !scoped().length ? "Nothing in this list yet. Use the Lists button on a movie to add it." : "No movies match. Clear the search or turn off the services filter.") : "Your list is empty. Add a movie you want to see.")]));
 }
 
 
@@ -492,8 +499,8 @@ function renderNew() {
   if (!el.newv) return;
   const groups = newGroups(), mine = mineSet();
   const order = [...groups.entries()].sort((a, b) => (mine.has(b[0]) - mine.has(a[0])) || b[1].map(x => x.d).sort().pop().localeCompare(a[1].map(x => x.d).sort().pop()));
-  const intro = h("p", { class: "msg", text: "Films on your list that turned up on a streaming service in the last " + NEW_DAYS + " days. Your list is re-checked every 3 days, so a film can arrive a little before it shows here. Services you subscribe to come first." });
-  if (!order.length) { fill(el.newv, intro, h("div", { class: "empty" }, state.movies.length ? "Nothing new yet. When a film on your list arrives on a service, it will show up here." : "Add films to your list and I'll tell you when they arrive on a service.")); return; }
+  const intro = h("p", { class: "msg", text: "Movies on your list that turned up on a streaming service in the last " + NEW_DAYS + " days. Your list is re-checked every 3 days, so a movie can arrive a little before it shows here. Services you subscribe to come first." });
+  if (!order.length) { fill(el.newv, intro, h("div", { class: "empty" }, state.movies.length ? "Nothing new yet. When a movie on your list arrives on a service, it will show up here." : "Add movies to your list and I'll tell you when they arrive on a service.")); return; }
   fill(el.newv, intro, order.map(([sv, items]) => h("section", { class: "stack" },
     h("h2", { class: "sec", text: "New on " + sv + " (" + items.length + ")" + (mine.has(sv) ? " · your service" : "") }),
     h("div", { class: "grid" }, items.sort((a, b) => b.d.localeCompare(a.d)).map(({ m, d }) => h("div", { class: "stack", style: "gap:6px" }, card(m), h("small", { class: "meta", text: "Spotted " + fmtDate(d) })))))));
@@ -539,7 +546,7 @@ const isSkipped = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.skip
 const eyeOff = () => strokeIcon(["M3 3l18 18", "M10.6 10.6a2 2 0 0 0 2.8 2.8", "M9.9 5.1A9.7 9.7 0 0 1 12 5c5 0 8.5 4 9.5 7a13 13 0 0 1-2.2 3.4M6.6 6.6C4.6 8 3.2 10 2.5 12c1 3 4.5 7 9.5 7 1.5 0 2.9-.4 4.1-1"], "15");
 /* "Not interested": a film you haven't seen and don't want to see. It stays out of the Watchlist and can be hidden on Discover. */
 async function setSkip(tmdbId, on, after) {
-  if (!requireAuth("mark films as not interested")) return;
+  if (!requireAuth("mark movies as not interested")) return;
   const local = state.movies.find(m => m.tmdbId === tmdbId);
   try {
     if (on) { if (local) await patchMovie(local.id, { skip: true }); else await createMovie(await tmdbDetails(tmdbId), { skip: true }); }
@@ -549,7 +556,7 @@ async function setSkip(tmdbId, on, after) {
 }
 const skipBtn = (tmdbId, local, done, big) => local && local.skip
   ? h("button", { class: "btn" + (big ? "" : " small") + " skipbtn on", type: "button", title: "You marked this as not interested. Click to undo.", onclick: () => { if (done) done(); setSkip(tmdbId, false, redrawBrowse); } }, eyeOff(), "Not interested")
-  : h("button", { class: "btn" + (big ? "" : " small") + " skipbtn", type: "button", title: "Hide this film from Discover", onclick: () => { if (done) done(); setSkip(tmdbId, true, redrawBrowse); } }, eyeOff(), "Not interested");
+  : h("button", { class: "btn" + (big ? "" : " small") + " skipbtn", type: "button", title: "Hide this movie from Discover", onclick: () => { if (done) done(); setSkip(tmdbId, true, redrawBrowse); } }, eyeOff(), "Not interested");
 const isWatched = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.watched);
 async function markWatchedFromDiscover(it, rating) {
   if (!requireAuth("log what you've watched")) return;
@@ -715,7 +722,7 @@ async function runDiscover(reset) {
       added += res.length; tries++;
       if ((min || f.svc) && disc.page < disc.pages && added < 12 && tries < maxTries) renderDisc();
     } while ((min || f.svc) && added < 12 && disc.page < disc.pages && tries < maxTries && !disc.error);
-  } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load films. Try again in a moment."; }
+  } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load movies. Try again in a moment."; }
   disc.loading = false; renderDisc();
 }
 function discoverView() {
@@ -770,14 +777,14 @@ function dcard(it) {
     h("div", { class: "info" },
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), metaEl),
       ratingsRow(it.id),
-      gnames.length ? h("div", { class: "chips" }, gnames.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
+      gnames.length ? h("div", { class: "chips" }, gnames.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " movies", text: g.name }))) : null,
       actions));
 }
 function matchText(shownCount, more) {
-  if (disc.f.imdb && disc.local) return disc.total.toLocaleString() + " films with an IMDb score of " + disc.f.imdb + "+ and 1,000+ votes";
-  if (disc.f.imdb) return shownCount + " films with an IMDb score of " + disc.f.imdb + "+" + (more ? " so far" : "");
-  const n = disc.total; if (n >= 10000) { const r = Math.floor(n / 1000) * 1000; return (n > r ? "Over " : "") + r.toLocaleString() + " films match"; }
-  return n.toLocaleString() + " films match";
+  if (disc.f.imdb && disc.local) return disc.total.toLocaleString() + " movies with an IMDb score of " + disc.f.imdb + "+ and 1,000+ votes";
+  if (disc.f.imdb) return shownCount + " movies with an IMDb score of " + disc.f.imdb + "+" + (more ? " so far" : "");
+  const n = disc.total; if (n >= 10000) { const r = Math.floor(n / 1000) * 1000; return (n > r ? "Over " : "") + r.toLocaleString() + " movies match"; }
+  return n.toLocaleString() + " movies match";
 }
 function renderDisc() {
   if (!el.dGrid) return;
@@ -786,7 +793,7 @@ function renderDisc() {
   if (disc.person) el.dPerson.replaceChildren(h("span", {}, (ROLES[disc.person.role]) + " ", h("b", { text: disc.person.name })), h("button", { class: "btn small", type: "button", onclick: () => { disc.person = null; runDiscover(true); } }, "← Back to browse"));
   const more0 = disc.page < disc.pages && disc.items.length;
   const shown = disc.items.filter(it => !(prefs.hideWatched && isWatched(it.id)) && !(prefs.hideSkipped && isSkipped(it.id))), hidden = disc.items.length - shown.length;
-  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? matchText(shown.length, more0) + (hidden ? " · " + hidden + " hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every film loaded so far is hidden by your filters." : "No films match these filters.") : "");
+  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? matchText(shown.length, more0) + (hidden ? " · " + hidden + " hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every movie loaded so far is hidden by your filters." : "No movies match these filters.") : "");
   el.dGrid.replaceChildren(...shown.map(dcard));
   const more = disc.page < disc.pages && disc.items.length;
   el.dMore.hidden = !more; el.dMore.disabled = disc.loading; el.dMore.textContent = disc.loading ? "Loading…" : "Load more";
@@ -794,7 +801,7 @@ function renderDisc() {
 }
 function redrawBrowse() { renderDisc(); if (prefs.view === "home") renderHome(); }
 async function addFromDiscover(it) {
-  if (!requireAuth("add films to your watchlist")) return;
+  if (!requireAuth("add movies to your watchlist")) return;
   const dest = await chooseDestination(it.title); if (!dest) return;
   busy.add("d" + it.id); redrawBrowse();
   try {
@@ -806,7 +813,7 @@ async function addFromDiscover(it) {
       services: r.services, rentBuy: r.rentBuy, checked: today(), notes: "", watched: "", rating: 0, added: Date.now(), lists: dest, wl: true });
     }
     toast("Added " + r.title + destNote(dest) + (r.services.length ? ". On " + r.services.join(", ") + "." : "."));
-  } catch (e) { toast("Couldn't add that film. Try again."); }
+  } catch (e) { toast("Couldn't add that movie. Try again."); }
   finally { busy.delete("d" + it.id); redrawBrowse(); }
 }
 
@@ -923,7 +930,7 @@ async function showPerson(id, role, name) {
     const seen = new Set();
     disc.items = pool.filter(x => x.poster_path && !seen.has(x.id) && seen.add(x.id)).sort((p, q) => (q.release_date || "9999").localeCompare(p.release_date || "9999"));
     disc.total = disc.items.length;
-  } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load that person's films. Try again in a moment."; }
+  } catch (e) { if (t !== disc.token) return; disc.error = "Couldn't load that person's movies. Try again in a moment."; }
   disc.loading = false; renderDisc();
 }
 async function showGenre(name) {
@@ -952,7 +959,7 @@ async function showDetail(ref) {
     detailData = d; renderDetail(); syncLocalAvail(d);
   } catch (e) {
     if (t !== detailToken) return;
-    el.detail.replaceChildren(backBtn(), h("p", { class: "msg", text: "Couldn't load this film. Check your connection and try again." }));
+    el.detail.replaceChildren(backBtn(), h("p", { class: "msg", text: "Couldn't load this movie. Check your connection and try again." }));
   }
 }
 const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
@@ -988,7 +995,7 @@ function similarFilms(d) {
 function renderDetail() {
   const d = detailData, local = findLocal(detailRef), box = el.detail;
   if (!d) { // a film without a TMDB match: show what is saved
-    if (!local) { fill(box, backBtn(), h("p", { class: "msg", text: "That film isn't on your list any more." })); return; }
+    if (!local) { fill(box, backBtn(), h("p", { class: "msg", text: "That movie isn't on your list any more." })); return; }
     const find = h("button", { class: "btn", type: "button", onclick: async () => {
       find.disabled = true; find.textContent = "Searching…";
       try {
@@ -1006,7 +1013,7 @@ function renderDetail() {
   const year = (d.release_date || "").slice(0, 4), cert = certification(d);
   const crew = (d.credits && d.credits.crew) || [], cast = ((d.credits && d.credits.cast) || []).slice(0, 12);
   const people = jobs => { const seen = new Set(); return crew.filter(c => jobs.includes(c.job) && !seen.has(c.id) && seen.add(c.id)).slice(0, 3); };
-  const plink = (p, role) => h("a", { class: "plink2", href: "#p/" + p.id + "/" + role + "/" + encodeURIComponent(p.name), title: "Other films with " + p.name, text: p.name });
+  const plink = (p, role) => h("a", { class: "plink2", href: "#p/" + p.id + "/" + role + "/" + encodeURIComponent(p.name), title: "Other movies with " + p.name, text: p.name });
   const plinks = (ps, role) => ps.flatMap((p, i) => [i ? ", " : null, plink(p, role)]);
   const dir = people(["Director"]), writers = people(["Screenplay", "Writer", "Story"]);
   const trailer = ((d.videos && d.videos.results) || []).find(v => v.site === "YouTube" && v.type === "Trailer" && /^[\w-]{6,20}$/.test(v.key));
@@ -1019,7 +1026,7 @@ function renderDetail() {
   const isBusy = busy.has("d" + d.id);
   if (local && local.wl) acts.append(onListBtn(local, d.id, d.title));
   else acts.append(h("button", { class: "btn", type: "button", disabled: isBusy, onclick: async () => {
-    if (!requireAuth("add films to your watchlist")) return;
+    if (!requireAuth("add movies to your watchlist")) return;
     const dest = await chooseDestination(d.title); if (!dest) return;
     busy.add("d" + d.id); renderDetail();
     const r = mapDetails(d);
@@ -1044,7 +1051,7 @@ function renderDetail() {
         local ? newTagRow(local) : null, h("h1", { text: d.title }), d.tagline ? h("p", { class: "tagline", text: d.tagline }) : null,
         h("div", { class: "meta", text: [year || null, cert || null, fmtRun(d.runtime) || null, langName(d.original_language) || null].filter(Boolean).join(" · ") }),
         ratingsBox(d),
-        (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " films", text: g.name }))) : null,
+        (d.genres || []).length ? h("div", { class: "chips" }, d.genres.map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), title: "Browse " + g.name + " movies", text: g.name }))) : null,
         d.overview ? h("p", { text: d.overview }) : null,
         dir.length ? h("p", { class: "meta" }, "Directed by ", h("b", {}, plinks(dir, "dir"))) : null,
         writers.length ? h("p", { class: "meta" }, "Written by ", h("b", {}, plinks(writers, "wri"))) : null,
@@ -1093,7 +1100,7 @@ function openListDialog(list) {
     state.lists = state.lists.filter(l => l.id !== list.id); update();
     await saveSettings({ lists: state.lists });
     films.forEach(m => patchMovie(m.id, { lists: (m.lists || []).filter(x => x !== list.id) }));
-    toast("Deleted " + list.name + ". Its films are still on your watchlist.");
+    toast("Deleted " + list.name + ". Its movies are still on your watchlist.");
   } }, "Delete list") : null;
   ed.append(h("form", { class: "ed", onsubmit: async e => {
     e.preventDefault();
@@ -1132,9 +1139,9 @@ function openListPicker(o) {
     if (o.local) { await patchMovie(o.local.id, { lists: ids }); return; }
     if (!ids.length) return;
     try { await createMovie(await tmdbDetails(o.tmdbId), { lists: ids }); toast("Added " + o.title + " to your watchlist and " + ids.length + (ids.length === 1 ? " list." : " lists.")); }
-    catch (err) { toast("Couldn't add that film. Try again."); }
+    catch (err) { toast("Couldn't add that movie. Try again."); }
   } }, h("h2", { text: o.local ? "Lists for " + o.title : "Add " + o.title + " to a list" }),
-    o.local ? null : h("p", { class: "msg", text: "The film is added to your watchlist too." }),
+    o.local ? null : h("p", { class: "msg", text: "The movie is added to your watchlist too." }),
     box, h("div", { class: "row" }, h("div", { class: "field", style: "flex:1 1 180px" }, h("label", { for: "pl-new", text: "Create a list" }), nn), h("button", { class: "btn", type: "button", style: "align-self:flex-end", onclick: add }, "Add list")),
     h("div", { class: "row", style: "justify-content:flex-end" }, o.local ? removeBtn(o.local, ed) : null, h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, "Save"))));
   ed.showModal();
@@ -1143,7 +1150,7 @@ function openListPicker(o) {
 async function removeFromWl(m) { if (m.watched) await patchMovie(m.id, { wl: false, lists: [], newOn: [] }); else await deleteDoc(movieDoc(m.id)); }
 const addLocalBtn = (m, small) => h("button", { class: "btn" + (small ? " small" : ""), type: "button", onclick: async () => {
   const dest = await chooseDestination(m.title); if (!dest) return;
-  try { await patchMovie(m.id, { wl: true, lists: dest, added: Date.now(), newOn: [] }); toast("Added " + m.title + destNote(dest)); } catch (e) { toast("Couldn't add that film."); }
+  try { await patchMovie(m.id, { wl: true, lists: dest, added: Date.now(), newOn: [] }); toast("Added " + m.title + destNote(dest)); } catch (e) { toast("Couldn't add that movie."); }
 } }, "+ Watchlist");
 /* takes a film off the watchlist altogether */
 function removeBtn(m, ed) {
@@ -1209,14 +1216,14 @@ function openEditor(m) {
       msg.textContent = r.services.length ? "On " + r.services.join(", ") + " in " + state.region + ". Review, then save." : "Details filled in. No streaming service found in " + state.region + ".";
     } catch (e) { msg.textContent = "Couldn't load details. Try again or fill them in by hand."; }
   };
-  const searchBtn = h("button", { class: "btn", type: "button" }, "Search films");
+  const searchBtn = h("button", { class: "btn", type: "button" }, "Search movies");
   searchBtn.onclick = async () => {
     const t = f.title.value.trim(); if (!t) { msg.textContent = "Type a title first."; f.title.focus(); return; }
     searchBtn.disabled = true; msg.textContent = "Searching…";
     try {
       const s = await tmdb("/search/movie", { query: t, year: f.year.value.trim() });
       const rs = (s.results || []).slice(0, 6);
-      msg.textContent = rs.length ? "Pick the right film." : "No matches. Try fewer words, or fill the details in by hand.";
+      msg.textContent = rs.length ? "Pick the right movie." : "No matches. Try fewer words, or fill the details in by hand.";
       results.replaceChildren(...rs.map(r => h("li", {}, h("button", { type: "button", onclick: () => pick(r.id) },
         r.poster_path ? h("img", { src: IMG + "w92" + r.poster_path, alt: "" }) : h("span", { class: "nopic" }),
         h("span", {}, h("b", { text: r.title }), h("small", { text: [(r.release_date || "").slice(0, 4), r.overview || ""].filter(Boolean).join(" · ") }))))));
@@ -1237,7 +1244,7 @@ function openEditor(m) {
   } },
     h("h2", { text: m ? "Edit movie" : "Add a movie" }),
     h("div", { class: "two" }, inp("title", "Title", "text", d.title, { required: true, autocomplete: "off" }), inp("year", "Year (narrows the search)", "number", d.year || "", { min: 1888, max: 2100 })),
-    TMDB_API_KEY ? h("div", { class: "row" }, searchBtn) : h("p", { class: "msg", text: "Add a TMDB key in config.js to search for films, posters and streaming services." }),
+    TMDB_API_KEY ? h("div", { class: "row" }, searchBtn) : h("p", { class: "msg", text: "Add a TMDB key in config.js to search for movies, posters and streaming services." }),
     msg, results,
     h("div", { class: "two" }, inp("director", "Director", "text", d.director), inp("runtime", "Runtime in minutes", "number", d.runtime || "", { min: 1, max: 600 })),
     inp("genres", "Genres, separated by commas", "text", (d.genres || []).join(", ")),
