@@ -231,65 +231,72 @@ function build() {
   const app = $("#app"); app.replaceChildren();
   el.sub = h("p", { class: "sub" });
   el.stats = h("dl", { class: "stats" });
-  el.chips = h("div", { class: "chips" });
-  el.region = h("select", { id: "region", "aria-label": "Country", onchange: e => { saveSettings({ region: e.target.value }).then(() => renderHide()); } }, REGIONS.map(r => h("option", { value: r[0], text: r[1] })));
-  SERVICES.forEach(s => el.chips.append(h("button", { class: "chip", type: "button", "data-s": s, "aria-pressed": "false", text: s, onclick: () => {
-    const next = state.myServices.includes(s) ? state.myServices.filter(x => x !== s) : [...state.myServices, s];
-    state.myServices = next; update(); saveSettings({ myServices: next }); } })));
-  const hideBox = h("div", { class: "hidebox" });
-  let hideQ = "";
-  const allProv = new Map();
+  el.chips = h("div", { class: "chips", hidden: true }); // kept so older code paths still find it
+  el.region = h("select", { id: "region", "aria-label": "Country", style: "width:auto", onchange: e => { saveSettings({ region: e.target.value }).then(() => renderSvc()); } }, REGIONS.map(r => h("option", { value: r[0], text: r[1] })));
+  /* ---- My streaming services dialog: country, then one list where tapping a service marks it as yours or hides it ---- */
+  let svcQ = "", svcMode = "sub";
+  const allProv = new Map(), sv = {};
   async function loadAllProv() {
     if (allProv.has(state.region)) return allProv.get(state.region);
     const names = new Set();
     try { const p = await tmdb("/watch/providers/movie", { watch_region: state.region, language: "en-US" }); for (const x of p.results || []) if (!isAddon(x.provider_name)) names.add(canon(x.provider_name)); } catch (e) {}
     allProv.set(state.region, names); return names;
   }
-  /* the frame (search box, chip area, checkbox) is built once and only the chips are refilled, so the scroll position and typing focus stay put */
-  const hui = {};
-  async function renderHide() {
+  const saveSvc = () => { update(); saveSettings({ myServices: state.myServices, hiddenServices: state.hidden, onlyMineSvc: !!state.onlyMineSvc }); renderSvc(); };
+  async function renderSvc() {
     const base = await loadAllProv();
-    if (!hui.box) {
-      hui.q = h("input", { type: "search", placeholder: "Search services", "aria-label": "Search services", oninput: e => { hideQ = e.target.value; renderHide(); } });
-      hui.chips = h("div", { class: "chips hidechips" });
-      hui.all = h("button", { class: "btn small", type: "button", onclick: () => {
-        const vis = hui.names.filter(n => !hui.q.value.trim() || n.toLowerCase().includes(hui.q.value.trim().toLowerCase()));
-        const allHidden = vis.every(n => (state.hidden || []).includes(n));
-        state.hidden = allHidden ? (state.hidden || []).filter(n => !vis.includes(n)) : [...new Set([...(state.hidden || []), ...vis])]; saveHide(); } });
-      hui.cb = h("input", { type: "checkbox", id: "only-mine-svc", onchange: e => { state.onlyMineSvc = e.target.checked; saveHide(); } });
-      hui.note = h("small", { class: "meta" });
-      hui.box = true;
-      hideBox.replaceChildren(
-        h("h3", { class: "svc-h", text: "Hide from movie cards" }),
-        h("p", { class: "msg", text: "Tap a service you'll never use and it disappears from every movie card. Your own services always show." }),
-        h("div", { class: "hiderow" }, withClear(hui.q), hui.all),
-        hui.chips,
-        h("label", { class: "toggle", for: "only-mine-svc" }, hui.cb, "Show only my services (hide all others)"), hui.note);
+    if (!sv.box) {
+      sv.q = h("input", { type: "search", placeholder: "Search all services", "aria-label": "Search all services", oninput: e => { svcQ = e.target.value; renderSvc(); } });
+      sv.subBtn = h("button", { type: "button", onclick: () => { svcMode = "sub"; renderSvc(); } }, "I subscribe to");
+      sv.hideBtn = h("button", { type: "button", onclick: () => { svcMode = "hide"; renderSvc(); } }, "Hide from cards");
+      sv.all = h("button", { class: "btn small svcall", type: "button", onclick: () => {
+        const vis = sv.vis, allHidden = vis.every(n => state.hidden.includes(n));
+        state.hidden = allHidden ? state.hidden.filter(n => !vis.includes(n)) : [...new Set([...state.hidden, ...vis])]; saveSvc(); } }, "Hide all");
+      sv.hint = h("p", { class: "msg svc-hint" });
+      sv.body = h("div", { class: "svc-scroll" });
+      sv.only = h("input", { type: "checkbox", id: "only-mine-svc", onchange: e => { state.onlyMineSvc = e.target.checked; saveSvc(); } });
+      sv.sum = h("small", { class: "meta" });
+      sv.reset = h("button", { class: "btn small danger svcreset", type: "button", onclick: () => {
+        if (!confirm("Reset your streaming services and your hidden list? This clears both.")) return;
+        state.myServices = []; state.hidden = []; state.onlyMineSvc = false; saveSvc(); } }, "Reset");
+      sv.box = h("div", { class: "svcdlg" },
+        h("div", { class: "svc-head" }, h("h2", { text: "My streaming services" }), h("button", { class: "btn small svcx", type: "button", "aria-label": "Close", title: "Close", onclick: () => $("#editor").close() }, strokeIcon(["M6 6l12 12", "M18 6L6 18"], "16"))),
+        h("div", { class: "svc-country" }, h("label", { for: "region", text: "Country" }), el.region),
+        h("div", { class: "svc-modes" }, h("div", { class: "tabs", role: "group", "aria-label": "Tapping a service will" }, sv.subBtn, sv.hideBtn), sv.all),
+        sv.hint, withClear(sv.q), sv.body,
+        h("label", { class: "toggle", for: "only-mine-svc" }, sv.only, "Show only my services on cards"),
+        h("div", { class: "svc-foot" }, h("div", {}, sv.reset, sv.sum), h("button", { class: "btn primary", type: "button", onclick: () => $("#editor").close() }, "Done")));
     }
-    const names = new Set([...base, ...state.movies.flatMap(m => m.services || []), ...(state.hidden || [])]);
-    const list = [...names].filter(n => n && !mineSet().has(n)).sort((x, y) => x.localeCompare(y));
-    const q = hideQ.trim().toLowerCase(), only = !!state.onlyMineSvc, top = hui.chips.scrollTop;
-    hui.names = list; const vis = list.filter(n => !q || n.toLowerCase().includes(q));
-    hui.all.textContent = vis.length && vis.every(n => (state.hidden || []).includes(n)) ? "Unhide all" : "Hide all"; hui.all.disabled = only || !vis.length || null;
-    const shown = list.filter(n => showSvc(n)).length;
-    hui.cb.checked = only;
-    hui.chips.replaceChildren(...list.filter(n => !q || n.toLowerCase().includes(q)).map(n => {
-      const isH = only || (state.hidden || []).includes(n);
-      return h("button", { class: "chip hidchip", type: "button", "aria-pressed": String(isH), disabled: only || null, text: n,
-        onclick: () => { state.hidden = isH ? state.hidden.filter(x => x !== n) : [...(state.hidden || []), n]; saveHide(); } });
-    }));
-    hui.chips.scrollTop = top;
-    hui.note.textContent = only ? "Only your own services show on cards." : shown + " of " + list.length + " other services shown on cards";
+    const mine = new Set(state.myServices), hid = new Set(state.hidden), only = !!state.onlyMineSvc, hideMode = svcMode === "hide";
+    const rest = [...new Set([...base, ...state.movies.flatMap(m => m.services || []), ...state.hidden])].filter(n => n && !SERVICES.includes(n)).sort((x, y) => x.localeCompare(y));
+    const q = svcQ.trim().toLowerCase(), match = n => !q || n.toLowerCase().includes(q);
+    sv.subBtn.setAttribute("aria-pressed", String(!hideMode)); sv.hideBtn.setAttribute("aria-pressed", String(hideMode));
+    sv.hint.textContent = hideMode ? "Tap services you'll never use to hide them from every movie card." : "Tap the services you pay for. Movies on them get a green mark.";
+    sv.all.hidden = !hideMode;
+    const chip = n => {
+      const isMine = mine.has(n), isHid = !isMine && (only || hid.has(n));
+      return h("button", { class: "chip svcchip" + (isMine ? " mine-on" : "") + (isHid ? " hid-on" : ""), type: "button", disabled: (hideMode && (isMine || only)) || null, "aria-pressed": String(hideMode ? isHid : isMine),
+        onclick: () => {
+          if (!hideMode) { state.myServices = isMine ? state.myServices.filter(x => x !== n) : [...state.myServices, n]; if (!isMine) state.hidden = state.hidden.filter(x => x !== n); }
+          else state.hidden = isHid ? state.hidden.filter(x => x !== n) : [...state.hidden, n];
+          saveSvc(); } }, (isMine ? "✓ " : "") + n);
+    };
+    const top = sv.body.scrollTop, secs = [];
+    const sect = (t, list) => { const l = list.filter(match); if (l.length) secs.push(h("h3", { class: "svc-h", text: t }), h("div", { class: "chips" }, l.map(chip))); };
+    sect("Popular services", SERVICES);
+    sect("Your other services", state.myServices.filter(n => !SERVICES.includes(n)).sort((x, y) => x.localeCompare(y)));
+    sect("All other services", rest.filter(n => !mine.has(n)));
+    sv.body.replaceChildren(...(secs.length ? secs : [h("p", { class: "msg", text: "No services match." })])); sv.body.scrollTop = top;
+    sv.vis = [...SERVICES, ...rest].filter(n => match(n) && !mine.has(n));
+    sv.all.textContent = sv.vis.length && sv.vis.every(n => hid.has(n)) ? "Unhide all" : "Hide all"; sv.all.disabled = only || !sv.vis.length || null;
+    sv.only.checked = only; el.region.value = state.region;
+    sv.sum.textContent = state.myServices.length + " selected · " + state.hidden.length + " hidden. Reset clears both.";
+    return sv.box;
   }
-  const saveHide = () => { update(); saveSettings({ hiddenServices: state.hidden, onlyMineSvc: !!state.onlyMineSvc }); renderHide(); };
-  const svcBody = h("div", { class: "svc-body" },
-    h("p", { text: "Pick the services you pay for. Movies on them get a green mark, and you can filter the list to just those." }), el.chips,
-    h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region), hideBox);
-  const openServices = () => {
-    const ed = $("#editor");
-    ed.replaceChildren(h("div", { class: "ed" }, h("h2", { text: "My streaming services" }), svcBody,
-      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn primary", type: "button", onclick: () => ed.close() }, "Done"))));
-    ed.showModal(); renderHide();
+  const openServices = async () => {
+    const ed = $("#editor"), box = await renderSvc();
+    ed.replaceChildren(box); ed.classList.add("svcmodal"); ed.addEventListener("close", () => ed.classList.remove("svcmodal"), { once: true });
+    ed.showModal();
   };
   const NAV_ICONS = { home: "M12 3 2 12h3v8h5v-6h4v6h5v-8h3z", list: "M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z",
     disc: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
@@ -344,7 +351,6 @@ function renderStats() {
     stat("On my services", state.myServices.length ? String(q.filter(onMine).length) : "Set services"));
 }
 function renderServices() {
-  el.chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(state.myServices.includes(b.dataset.s))));
   el.region.value = state.region;
 }
 function renderTabs() {
@@ -639,7 +645,7 @@ async function loadProviders() {
   const map = {};
   try {
     const p = await tmdb("/watch/providers/movie", { watch_region: state.region, language: "en-US" });
-    for (const x of p.results || []) { const n = canon(x.provider_name); if (SERVICES.includes(n) && !isAddon(x.provider_name)) (map[n] = map[n] || []).push(x.provider_id); }
+    for (const x of p.results || []) { const n = canon(x.provider_name); if (!isAddon(x.provider_name)) (map[n] = map[n] || []).push(x.provider_id); }
   } catch (e) {}
   for (const [n, ids] of Object.entries(FALLBACK_IDS)) if (!map[n]) map[n] = ids.slice();
   disc.providers = map; disc.providerRegion = state.region;

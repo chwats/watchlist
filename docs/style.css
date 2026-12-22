@@ -301,3 +301,27 @@ button.chip.hidchip:disabled{opacity:.7;cursor:default}
 .controls .swrap.grow{flex:1 1 200px;min-width:0}
 .hiderow .swrap{flex:1;min-width:0}
 .gsearch .swrap{width:100%}
+#editor.svcmodal{overflow:hidden;display:none}
+#editor.svcmodal[open]{display:flex}
+.svcdlg{display:flex;flex-direction:column;gap:10px;padding:16px 18px;width:100%;max-height:min(86vh,720px);box-sizing:border-box}
+.svc-head{display:flex;justify-content:space-between;align-items:center}
+.svc-head h2{margin:0;font-size:1.15rem}
+.btn.svcx{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.svc-country{display:flex;align-items:center;gap:10px}
+.svc-country label{font-size:.85rem;color:var(--muted)}
+.svc-modes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.svc-modes .tabs{height:38px}
+.svc-modes .tabs button{height:100%;padding:0 14px}
+.btn.svcall{height:38px;min-height:0;padding:0 14px;font-size:.85rem}
+.svc-hint{margin:0}
+.svc-scroll{overflow:auto;flex:1 1 auto;min-height:120px;padding-right:4px}
+.svc-scroll .svc-h{margin:12px 0 6px;font-size:.85rem}
+.svc-scroll .svc-h:first-child{margin-top:0}
+button.chip.svcchip{margin:0}
+button.chip.svcchip[aria-pressed="true"]{background:transparent;border-color:var(--line);color:var(--ink);font-weight:400}
+button.chip.svcchip.mine-on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.chip.svcchip.hid-on{background:var(--surface);border-color:var(--line);color:var(--muted);text-decoration:line-through;font-weight:400}
+button.chip.svcchip:disabled{cursor:default;opacity:.75}
+.svc-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.btn.svcreset{height:36px;min-height:0;padding:0 14px;color:var(--bad);border-color:var(--bad);background:transparent;display:block;margin-bottom:4px}
+@media (max-width:560px){#editor.svcmodal{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}.svcdlg{max-height:100dvh;height:100%}}
