@@ -374,7 +374,7 @@ function card(m) {
   if (m.wl) avail = !m.checked ? h("div", { class: "avail" }, h("small", { text: "Streaming not checked yet" })) :
     h("div", { class: "avail" },
       m.services.filter(showSvc).length ? h("div", { class: "chips" }, m.services.filter(showSvc).map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : null,
-      h("small", { text: (m.services.length ? "" : "Not on a streaming service. ") + "Checked " + fmtDate(m.checked) }));
+      m.services.length ? null : h("small", { text: "Not on a streaming service." }));
   const actions = h("div", { class: "actions" });
   actions.append(m.wl ? onListBtn(m, m.tmdbId, m.title) : addLocalBtn(m, true));
   if (!m.watched) actions.append(
