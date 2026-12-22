@@ -288,5 +288,5 @@ button.chip.hidchip:disabled{opacity:.7;cursor:default}
 .discchecks{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
 .btn.skipbtn{display:inline-flex;align-items:center;gap:6px;color:var(--muted);background:transparent}
 .btn.skipbtn.on{color:var(--ink);border-color:var(--ink)}
-.btn.watchedbtn{color:var(--ink);border-color:var(--ink);border-radius:var(--radius, 8px);font-weight:400}
+.btn.watchedbtn{color:var(--ink);border-color:var(--ink);border-radius:8px;font-weight:600}
 .btn.watchedbtn:hover{background:var(--surface);border-color:var(--ink);color:var(--ink)}
