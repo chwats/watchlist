@@ -443,7 +443,7 @@ function htile(it) {
     h("div", { class: "meta", text: [year || null, langName(it.original_language) || null].filter(Boolean).join(" · ") }),
     ratingsRow(it.id),
     h("div", { class: "tileacts" }, local && local.wl ? onListBtn(local, it.id, it.title)
-      : h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "+ Watchlist"),
+      : h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "+ Watchlist"),
       watched ? watchedBtn(local) : null));
 }
 function homeRow(sp) {
@@ -747,7 +747,7 @@ function dcard(it) {
   const gnames = (it.genre_ids || []).map(id => (disc.genres || []).find(g => g.id === id)).filter(Boolean).slice(0, 3);
   const actions = h("div", { class: "actions" });
   if (inList) actions.append(onListBtn(local, it.id, it.title));
-  else actions.append(h("button", { class: "btn small primary", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "+ Watchlist"));
+  else actions.append(h("button", { class: "btn small", type: "button", disabled: isBusy, onclick: () => addFromDiscover(it) }, isBusy ? "Adding…" : "+ Watchlist"));
   if (watched) actions.append(h("span", { class: "seen-line" }, watchedBtn(local), starPicker(local.rating, i => patchMovie(local.id, { rating: local.rating === i ? 0 : i }))));
   else {
     actions.append(ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
@@ -1007,7 +1007,7 @@ function renderDetail() {
   const acts = h("div", { class: "actions" });
   const isBusy = busy.has("d" + d.id);
   if (local && local.wl) acts.append(onListBtn(local, d.id, d.title));
-  else acts.append(h("button", { class: "btn primary", type: "button", disabled: isBusy, onclick: async () => {
+  else acts.append(h("button", { class: "btn", type: "button", disabled: isBusy, onclick: async () => {
     if (!requireAuth("add films to your watchlist")) return;
     const dest = await chooseDestination(d.title); if (!dest) return;
     busy.add("d" + d.id); renderDetail();
@@ -1130,7 +1130,7 @@ function openListPicker(o) {
 }
 /* takes a film off the watchlist; one you have watched stays on record as watched */
 async function removeFromWl(m) { if (m.watched) await patchMovie(m.id, { wl: false, lists: [], newOn: [] }); else await deleteDoc(movieDoc(m.id)); }
-const addLocalBtn = (m, small) => h("button", { class: "btn primary" + (small ? " small" : ""), type: "button", onclick: async () => {
+const addLocalBtn = (m, small) => h("button", { class: "btn" + (small ? " small" : ""), type: "button", onclick: async () => {
   const dest = await chooseDestination(m.title); if (!dest) return;
   try { await patchMovie(m.id, { wl: true, lists: dest, added: Date.now(), newOn: [] }); toast("Added " + m.title + destNote(dest)); } catch (e) { toast("Couldn't add that film."); }
 } }, "+ Watchlist");
@@ -1282,7 +1282,7 @@ function popBody(d) {
   const svcAll = providersFrom(d).services, svc = svcAll.filter(showSvc);
   const act = fn => () => { closePop(); fn(); };
   const acts = h("div", { class: "pactions" },
-    local && local.wl ? onListBtn(local, id, title, closePop) : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
+    local && local.wl ? onListBtn(local, id, title, closePop) : h("button", { class: "btn small", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
     watched ? watchedBtn(local, false, closePop) : markBtn(true, act(() => markWatchedFromDiscover(it, 0))),
     !(local && (local.wl || local.watched)) ? h("button", { class: "btn small skipbtn" + (local && local.skip ? " on" : ""), type: "button", title: local && local.skip ? "Not interested. Click to undo." : "Not interested", "aria-label": "Not interested", onclick: act(() => setSkip(id, !(local && local.skip), redrawBrowse)) }, eyeOff()) : null,
     trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", title: "Watch trailer", "aria-label": "Watch trailer" }, "▶") : null,
