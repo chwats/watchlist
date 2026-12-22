@@ -971,7 +971,7 @@ function certification(d) {
 function provGroup(label, list) {
   list = (list || []).filter(p => !isAddon(p.provider_name));
   if (!list || !list.length) return null;
-  return h("div", { class: "avail" }, h("span", { class: "lab", text: label }),
+  return h("div", { class: "avail" }, label === "Stream" ? null : h("span", { class: "lab", text: label }),
     h("div", { class: "chips" }, [...new Set(list.map(p => canon(p.provider_name)))].filter(showSvc).map(n => h("span", { class: "chip" + (mineSet().has(n) ? " mine" : "") }, (mineSet().has(n) ? "✓ " : "") + n))));
 }
 /* TMDB's "similar" list only matches loosely on genre and keywords, so "recommendations" (viewer behaviour) come first, and films must share the main film's genres (animation stays animation) */
