@@ -12,7 +12,7 @@ const IMG = "https://image.tmdb.org/t/p/";
 const $ = s => document.querySelector(s);
 const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
 let db, auth, uid = null, unsubMovies = null, unsubSettings = null;
-const state = { movies: [], region: "US", myServices: [], lists: [] };
+const state = { movies: [], region: "US", myServices: [], hidden: [], onlyMineSvc: false, lists: [] };
 let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list", hideWatched: false, list: "" };
 prefs.view = "home";
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("wl-prefs") || "{}")); } catch (e) {}
@@ -70,6 +70,8 @@ const fmtVotes = v => { const n = parseInt(String(v || "").replace(/\D/g, ""), 1
 const fmtRun = m => m ? (m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m" : m + "m") : "";
 function toast(msg) { const t = $("#toast"); t.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = "", 4500); }
 const mineSet = () => new Set(state.myServices);
+/* services you chose to hide from film cards (your own services always show) */
+const showSvc = s => mineSet().has(s) || (!state.onlyMineSvc && !(state.hidden || []).includes(s));
 const onMine = m => (m.services || []).some(s => mineSet().has(s));
 const langName = code => {
   if (!code || code === "xx" || code === "en") return "";
@@ -136,6 +138,7 @@ function applySettings(d) {
   {
     const prevRegion = state.region, prevMine = JSON.stringify(state.myServices);
     state.region = d.region || "US"; state.myServices = Array.isArray(d.myServices) ? d.myServices : [];
+    state.hidden = Array.isArray(d.hiddenServices) ? d.hiddenServices : []; state.onlyMineSvc = !!d.onlyMineSvc;
     state.lists = Array.isArray(d.lists) ? d.lists.filter(l => l && l.id && l.name) : [];
     if (state.region !== prevRegion) autoRan = false;
     got.settings = true; maybeAuto();
@@ -219,18 +222,46 @@ function build() {
   el.sub = h("p", { class: "sub" });
   el.stats = h("dl", { class: "stats" });
   el.chips = h("div", { class: "chips" });
-  el.region = h("select", { id: "region", "aria-label": "Country", onchange: e => saveSettings({ region: e.target.value }) }, REGIONS.map(r => h("option", { value: r[0], text: r[1] })));
+  el.region = h("select", { id: "region", "aria-label": "Country", onchange: e => { saveSettings({ region: e.target.value }).then(() => renderHide()); } }, REGIONS.map(r => h("option", { value: r[0], text: r[1] })));
   SERVICES.forEach(s => el.chips.append(h("button", { class: "chip", type: "button", "data-s": s, "aria-pressed": "false", text: s, onclick: () => {
     const next = state.myServices.includes(s) ? state.myServices.filter(x => x !== s) : [...state.myServices, s];
     state.myServices = next; update(); saveSettings({ myServices: next }); } })));
+  const hideBox = h("div", { class: "hidebox" });
+  let hideQ = "";
+  const allProv = new Map();
+  async function loadAllProv() {
+    if (allProv.has(state.region)) return allProv.get(state.region);
+    const names = new Set();
+    try { const p = await tmdb("/watch/providers/movie", { watch_region: state.region, language: "en-US" }); for (const x of p.results || []) if (!isAddon(x.provider_name)) names.add(canon(x.provider_name)); } catch (e) {}
+    allProv.set(state.region, names); return names;
+  }
+  async function renderHide() {
+    const base = await loadAllProv();
+    const names = new Set([...base, ...state.movies.flatMap(m => m.services || []), ...(state.hidden || [])]);
+    const list = [...names].filter(n => n && !mineSet().has(n)).sort((x, y) => x.localeCompare(y));
+    const q = hideQ.trim().toLowerCase(), only = !!state.onlyMineSvc;
+    const save = () => { update(); saveSettings({ hiddenServices: state.hidden, onlyMineSvc: !!state.onlyMineSvc }); renderHide(); };
+    const shown = list.filter(n => showSvc(n)).length;
+    hideBox.replaceChildren(
+      h("h3", { class: "svc-h", text: "Hide from film cards" }),
+      h("p", { class: "msg", text: "Tap a service you'll never use and it disappears from every film card. Your own services always show." }),
+      h("input", { type: "search", placeholder: "Search services", "aria-label": "Search services", value: hideQ, oninput: e => { hideQ = e.target.value; renderHide(); } }),
+      h("div", { class: "chips hidechips" }, list.filter(n => !q || n.toLowerCase().includes(q)).map(n => {
+        const isH = only || (state.hidden || []).includes(n);
+        return h("button", { class: "chip hidchip", type: "button", "aria-pressed": String(isH), disabled: only || null, text: n,
+          onclick: () => { state.hidden = isH ? state.hidden.filter(x => x !== n) : [...(state.hidden || []), n]; save(); } });
+      })),
+      h("label", { class: "toggle", for: "only-mine-svc" }, h("input", { type: "checkbox", id: "only-mine-svc", checked: only, onchange: e => { state.onlyMineSvc = e.target.checked; save(); } }), "Show only my services (hide all others)"),
+      h("small", { class: "meta", text: only ? "Only your own services show on cards." : shown + " of " + list.length + " other services shown on cards" }));
+  }
   const svcBody = h("div", { class: "svc-body" },
     h("p", { text: "Pick the services you pay for. Films on them get a green mark, and you can filter the list to just those." }), el.chips,
-    h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region));
+    h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region), hideBox);
   const openServices = () => {
     const ed = $("#editor");
     ed.replaceChildren(h("div", { class: "ed" }, h("h2", { text: "My streaming services" }), svcBody,
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn primary", type: "button", onclick: () => ed.close() }, "Done"))));
-    ed.showModal();
+    ed.showModal(); renderHide();
   };
   const NAV_ICONS = { home: "M12 3 2 12h3v8h5v-6h4v6h5v-8h3z", list: "M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z",
     disc: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
@@ -323,7 +354,7 @@ function card(m) {
   let avail = null;
   if (m.wl) avail = !m.checked ? h("div", { class: "avail" }, h("small", { text: "Streaming not checked yet" })) :
     h("div", { class: "avail" },
-      m.services.length ? h("div", { class: "chips" }, m.services.map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : null,
+      m.services.filter(showSvc).length ? h("div", { class: "chips" }, m.services.filter(showSvc).map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : null,
       h("small", { text: (m.services.length ? "" : "Not on a streaming service. ") + "Checked " + fmtDate(m.checked) }));
   const actions = h("div", { class: "actions" });
   actions.append(m.wl ? onListBtn(m, m.tmdbId, m.title) : addLocalBtn(m, true));
@@ -360,8 +391,8 @@ function availPatch(m, r) {
 }
 function newTagRow(m) {
   if (!m.wl) return null;
-  const l = newOnList(m); if (!l.length) return null;
-  return h("div", { class: "chips" }, l.map(([sv]) => h("span", { class: "pill newtag", text: "New on " + sv })));
+  const l = newOnList(m).filter(([sv]) => showSvc(sv)); if (!l.length) return null;
+  return h("div", { class: "chips" }, l.filter(([sv]) => showSvc(sv)).map(([sv]) => h("span", { class: "pill newtag", text: "New on " + sv })));
 }
 
 /* ---------- home page: rows of films to browse, each with "See all" into Discover ---------- */
@@ -437,7 +468,7 @@ function renderHome() {
 /* ---------- "New on…" page: films on your list that just arrived on a streaming service ---------- */
 function newGroups() {
   const groups = new Map();
-  for (const m of state.movies) { if (!m.wl) continue; for (const [sv, d] of newOnList(m)) { if (!groups.has(sv)) groups.set(sv, []); groups.get(sv).push({ m, d }); } }
+  for (const m of state.movies) { if (!m.wl) continue; for (const [sv, d] of newOnList(m).filter(([s]) => showSvc(s))) { if (!groups.has(sv)) groups.set(sv, []); groups.get(sv).push({ m, d }); } }
   return groups;
 }
 function renderNewBadge() {
@@ -912,7 +943,7 @@ function provGroup(label, list) {
   list = (list || []).filter(p => !isAddon(p.provider_name));
   if (!list || !list.length) return null;
   return h("div", { class: "avail" }, h("span", { class: "lab", text: label }),
-    h("div", { class: "chips" }, [...new Set(list.map(p => canon(p.provider_name)))].map(n => h("span", { class: "chip" + (mineSet().has(n) ? " mine" : "") }, (mineSet().has(n) ? "✓ " : "") + n))));
+    h("div", { class: "chips" }, [...new Set(list.map(p => canon(p.provider_name)))].filter(showSvc).map(n => h("span", { class: "chip" + (mineSet().has(n) ? " mine" : "") }, (mineSet().has(n) ? "✓ " : "") + n))));
 }
 function renderDetail() {
   const d = detailData, local = findLocal(detailRef), box = el.detail;
@@ -1218,7 +1249,7 @@ function popBody(d) {
   const dir = [...new Set(crew.filter(c => c.job === "Director").map(c => c.name))].slice(0, 2);
   const credit = [dir.length ? "Directed by " + dir.join(", ") : null, cast.length ? cast.join(", ") : null].filter(Boolean).join(" · ");
   const trailer = ((d.videos && d.videos.results) || []).find(v => v.site === "YouTube" && v.type === "Trailer" && /^[\w-]{6,20}$/.test(v.key));
-  const svc = providersFrom(d).services;
+  const svcAll = providersFrom(d).services, svc = svcAll.filter(showSvc);
   const act = fn => () => { closePop(); fn(); };
   const acts = h("div", { class: "pactions" },
     local && local.wl ? onListBtn(local, id, title, closePop) : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
@@ -1232,7 +1263,7 @@ function popBody(d) {
       ratingsRow(id),
       credit ? h("div", { class: "pmeta", text: credit }) : null,
       (d.genres || []).length ? h("div", { class: "chips" }, d.genres.slice(0, 4).map(g => h("a", { class: "chip glink", href: "#g/" + encodeURIComponent(g.name), onclick: () => closePop(), text: g.name }))) : null,
-      svc.length ? h("div", { class: "chips" }, svc.map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : h("div", { class: "pmeta", text: "Not streaming in " + state.region + " right now." }))];
+      svc.length ? h("div", { class: "chips" }, svc.map(s => h("span", { class: "chip" + (mineSet().has(s) ? " mine" : "") }, (mineSet().has(s) ? "✓ " : "") + s))) : svcAll.length ? null : h("div", { class: "pmeta", text: "Not streaming in " + state.region + " right now." }))];
 }
 async function openPop(a) {
   const id = Number(a.dataset.tmdb); if (!id || !popOK() || !a.isConnected) return;
