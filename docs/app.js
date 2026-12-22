@@ -13,7 +13,7 @@ const $ = s => document.querySelector(s);
 const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
 let db, auth, uid = null, unsubMovies = null, unsubSettings = null;
 const state = { movies: [], region: "US", myServices: [], hidden: [], onlyMineSvc: false, lists: [] };
-let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list", hideWatched: false, list: "" };
+let prefs = { tab: "queue", q: "", sort: "added", onlyMine: false, view: "list", hideWatched: false, hideSkipped: true, list: "" };
 prefs.view = "home";
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("wl-prefs") || "{}")); } catch (e) {}
 const savePrefs = () => { try { localStorage.setItem("wl-prefs", JSON.stringify(prefs)); } catch (e) {} };
@@ -113,6 +113,7 @@ const movieDoc = id => doc(db, "users", uid, "movies", id);
 const clean = o => JSON.parse(JSON.stringify(o));
 async function patchMovie(id, patch) {
   if (patch.checked) patch = Object.assign({}, patch, { region: state.region });
+  if (patch.wl === true || patch.watched) patch = Object.assign({}, patch, { skip: false }); // adding or watching a film means you are interested after all
   try { await setDoc(movieDoc(id), clean(patch), { merge: true }); }
   catch (e) { toast("Couldn't save that change. Check your connection and try again."); }
 }
@@ -129,7 +130,7 @@ async function saveSettings(patch) {
 function startSync() {
   unsubSettings = onSnapshot(userDoc(), s => applySettings(s.exists() ? s.data() : {}), () => toast("Couldn't load your settings."));
   unsubMovies = onSnapshot(collection(db, "users", uid, "movies"), snap => {
-    state.movies = snap.docs.map(d => { const o = Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }); o.wl = o.wl === undefined ? !o.watched : !!o.wl; o.services = (o.services || []).filter(s => !isAddon(s)); return o; }); // wl = on the watchlist; watched is separate, a film can be both
+    state.movies = snap.docs.map(d => { const o = Object.assign({ services: [], genres: [], notes: "", newOn: [], watched: "", rating: 0, added: 0 }, d.data(), { id: d.id }); o.wl = o.wl === undefined ? !o.watched : !!o.wl; o.skip = !!o.skip; o.services = (o.services || []).filter(s => !isAddon(s)); return o; }); // wl = on the watchlist; watched is separate, a film can be both
     got.movies = true; maybeAuto();
     if (el.list) update();
   }, () => toast("Couldn't load your films. Check the Firestore rules."));
@@ -446,7 +447,7 @@ function htile(it) {
       watched ? watchedBtn(local) : null));
 }
 function homeRow(sp) {
-  const scroller = h("div", { class: "hrow" }, sp.items.map(htile));
+  const scroller = h("div", { class: "hrow" }, sp.items.filter(it => !(prefs.hideSkipped && isSkipped(it.id))).map(htile));
   const step = dir => () => scroller.scrollBy({ left: dir * scroller.clientWidth * 0.8, behavior: "smooth" });
   return h("section", { class: "stack", style: "gap:10px" },
     h("div", { class: "rowhead" }, h("h2", { class: "sec", text: sp.title }),
@@ -523,6 +524,21 @@ async function createMovie(r, extra) {
   const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   await patchMovie(id, Object.assign({}, r, { checked: today(), notes: "", watched: "", rating: 0, added: Date.now(), wl: false }, extra));
 }
+const isSkipped = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.skip);
+const eyeOff = () => strokeIcon(["M3 3l18 18", "M10.6 10.6a2 2 0 0 0 2.8 2.8", "M9.9 5.1A9.7 9.7 0 0 1 12 5c5 0 8.5 4 9.5 7a13 13 0 0 1-2.2 3.4M6.6 6.6C4.6 8 3.2 10 2.5 12c1 3 4.5 7 9.5 7 1.5 0 2.9-.4 4.1-1"], "15");
+/* "Not interested": a film you haven't seen and don't want to see. It stays out of the Watchlist and can be hidden on Discover. */
+async function setSkip(tmdbId, on, after) {
+  if (!requireAuth("mark films as not interested")) return;
+  const local = state.movies.find(m => m.tmdbId === tmdbId);
+  try {
+    if (on) { if (local) await patchMovie(local.id, { skip: true }); else await createMovie(await tmdbDetails(tmdbId), { skip: true }); }
+    else if (local) { if (!local.wl && !local.watched) await deleteDoc(movieDoc(local.id)); else await patchMovie(local.id, { skip: false }); }
+  } catch (e) { toast("Couldn't save that. Try again."); }
+  if (after) after();
+}
+const skipBtn = (tmdbId, local, done) => local && local.skip
+  ? h("button", { class: "btn small skipbtn on", type: "button", title: "You marked this as not interested. Click to undo.", onclick: () => { if (done) done(); setSkip(tmdbId, false, redrawBrowse); } }, eyeOff(), "Not interested")
+  : h("button", { class: "btn small skipbtn", type: "button", title: "Hide this film from Discover", onclick: () => { if (done) done(); setSkip(tmdbId, true, redrawBrowse); } }, eyeOff(), "Not interested");
 const isWatched = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.watched);
 async function markWatchedFromDiscover(it, rating) {
   if (!requireAuth("log what you've watched")) return;
@@ -701,13 +717,14 @@ function discoverView() {
   const imdbField = OMDB_API_KEY ? sel("d-imdb", "IMDb score", [["", "Any score"], ["6", "6+"], ["6.5", "6.5+"], ["7", "7+"], ["7.5", "7.5+"], ["8", "8+"], ["8.5", "8.5+"]], "imdb") : null;
   const genreField = sel("d-genre", "Genre", [["", "Any genre"]], "genre"); el.dGenre = genreField.querySelector("select");
   const hide = h("input", { type: "checkbox", id: "d-hide", checked: prefs.hideWatched, onchange: e => { prefs.hideWatched = e.target.checked; savePrefs(); disc.auto = 0; renderDisc(); } });
+  const hideSkip = h("input", { type: "checkbox", id: "d-hideskip", checked: prefs.hideSkipped, onchange: e => { prefs.hideSkipped = e.target.checked; savePrefs(); disc.auto = 0; renderDisc(); if (prefs.view === "home") renderHome(); } });
   el.dPerson = h("div", { class: "personbar", hidden: true }); el.dGrid = h("div", { class: "grid" }); el.dMsg = h("p", { class: "msg", "aria-live": "polite" });
   el.dMore = h("button", { class: "btn", type: "button", onclick: () => { disc.auto = 0; runDiscover(false); } }, "Load more");
   return h("div", { class: "stack", hidden: true },
     el.dFilters = h("div", { class: "filters" }, genreField, yr("d-from", "From year", "from"), yr("d-to", "To year", "to"),
       sel("d-svc", "Streaming on", [["", "Anywhere"], ["__mine", "My services"], ...SERVICES.map(s => [s, s])], "svc"),
       certField, imdbField),
-    h("div", { class: "discbar" }, h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), el.dSort = sortField), el.dPerson, el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
+    h("div", { class: "discbar" }, h("div", { class: "discchecks" }, h("label", { class: "toggle", for: "d-hide" }, hide, "Hide watched movies"), h("label", { class: "toggle", for: "d-hideskip" }, hideSkip, "Hide movies I'm not interested in")), el.dSort = sortField), el.dPerson, el.dMsg, el.dGrid, h("div", { class: "row", style: "justify-content:center" }, el.dMore));
 }
 /* year · age rating · runtime for a Discover card; the last two need one extra TMDB lookup, done lazily and remembered for 30 days */
 function lazyMeta(id, year, node, lang) {
@@ -736,7 +753,8 @@ function dcard(it) {
     actions.append(ratingOpen === key ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => markWatchedFromDiscover(it, i)), h("button", { class: "btn small", type: "button", onclick: () => markWatchedFromDiscover(it, 0) }, "Skip rating"))
       : markBtn(true, () => { if (!requireAuth("log what you've watched")) return; ratingOpen = key; renderDisc(); }, isBusy));
   }
-  return h("article", { class: "card" + (watched ? " seen" : ""), "data-tmdb": it.id },
+  if (!inList && !watched) actions.append(skipBtn(it.id, local));
+  return h("article", { class: "card" + (watched ? " seen" : "") + (local && local.skip ? " skipped" : ""), "data-tmdb": it.id },
     h("a", { href: "#m/" + it.id, class: "plink", "aria-label": "Open " + it.title, tabindex: "-1" }, it.poster_path ? h("img", { class: "poster-img", src: IMG + "w185" + it.poster_path, alt: "", loading: "lazy" }) : poster({ title: it.title, year })),
     h("div", { class: "info" },
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: "#m/" + it.id, text: it.title })), metaEl),
@@ -756,12 +774,12 @@ function renderDisc() {
   el.dFilters.hidden = !!disc.person; el.dSort.hidden = !!disc.person; el.dPerson.hidden = !disc.person;
   if (disc.person) el.dPerson.replaceChildren(h("span", {}, (ROLES[disc.person.role]) + " ", h("b", { text: disc.person.name })), h("button", { class: "btn small", type: "button", onclick: () => { disc.person = null; runDiscover(true); } }, "← Back to browse"));
   const more0 = disc.page < disc.pages && disc.items.length;
-  const shown = prefs.hideWatched ? disc.items.filter(it => !isWatched(it.id)) : disc.items, hidden = disc.items.length - shown.length;
-  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? matchText(shown.length, more0) + (hidden ? " · " + hidden + " watched hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every film loaded so far is one you've watched." : "No films match these filters.") : "");
+  const shown = disc.items.filter(it => !(prefs.hideWatched && isWatched(it.id)) && !(prefs.hideSkipped && isSkipped(it.id))), hidden = disc.items.length - shown.length;
+  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? matchText(shown.length, more0) + (hidden ? " · " + hidden + " hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every film loaded so far is hidden by your filters." : "No films match these filters.") : "");
   el.dGrid.replaceChildren(...shown.map(dcard));
   const more = disc.page < disc.pages && disc.items.length;
   el.dMore.hidden = !more; el.dMore.disabled = disc.loading; el.dMore.textContent = disc.loading ? "Loading…" : "Load more";
-  if (prefs.hideWatched && more && !disc.loading && !disc.error && shown.length < 12 && disc.auto < 8) { disc.auto++; setTimeout(() => runDiscover(false), 0); }
+  if ((prefs.hideWatched || prefs.hideSkipped) && more && !disc.loading && !disc.error && shown.length < 12 && disc.auto < 8) { disc.auto++; setTimeout(() => runDiscover(false), 0); }
 }
 function redrawBrowse() { renderDisc(); if (prefs.view === "home") renderHome(); }
 async function addFromDiscover(it) {
@@ -1005,6 +1023,7 @@ function renderDetail() {
   else acts.append(
     ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
       : markBtn(false, () => { if (!requireAuth("log what you've watched")) return; ratingOpen = "t" + d.id; renderDetail(); }, isBusy));
+  if (!(local && (local.wl || local.watched))) acts.append(skipBtn(d.id, local));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(playIcon(), "Watch trailer")));
   const similar = similarFilms(d);
   fill(box, backBtn(),
@@ -1265,6 +1284,7 @@ function popBody(d) {
   const acts = h("div", { class: "pactions" },
     local && local.wl ? onListBtn(local, id, title, closePop) : h("button", { class: "btn small primary", type: "button", onclick: act(() => addFromDiscover(it)) }, "+ Watchlist"),
     watched ? watchedBtn(local, false, closePop) : markBtn(true, act(() => markWatchedFromDiscover(it, 0))),
+    !(local && (local.wl || local.watched)) ? h("button", { class: "btn small skipbtn" + (local && local.skip ? " on" : ""), type: "button", title: local && local.skip ? "Not interested. Click to undo." : "Not interested", "aria-label": "Not interested", onclick: act(() => setSkip(id, !(local && local.skip), redrawBrowse)) }, eyeOff()) : null,
     trailer ? h("a", { class: "btn small", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", title: "Watch trailer", "aria-label": "Watch trailer" }, "▶") : null,
     null);
   const art = d.backdrop_path ? h("img", { class: "pback", src: IMG + "w780" + d.backdrop_path, alt: "" }) : d.poster_path ? h("img", { class: "pback", src: IMG + "w342" + d.poster_path, alt: "" }) : h("div", { class: "pback" });
