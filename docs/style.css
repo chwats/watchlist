@@ -292,3 +292,12 @@ button.chip.hidchip:disabled{opacity:.7;cursor:default}
 .btn.watchedbtn:hover{background:var(--surface);border-color:var(--ink);color:var(--ink)}
 .hiderow{display:flex;gap:8px;align-items:center}.hiderow input{flex:1;min-width:0}.hiderow .btn{white-space:nowrap}
 .discbar{align-items:center}.discbar .field{flex-direction:row;align-items:center;gap:10px;min-width:0}.discbar .field label{white-space:nowrap}
+.swrap{position:relative;display:block}
+.swrap input{width:100%;padding-right:34px}
+.sclear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;padding:0}
+.sclear:hover{background:var(--surface);color:var(--ink)}
+.sclear[hidden]{display:none}
+.swrap input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.controls .swrap.grow{flex:1 1 200px;min-width:0}
+.hiderow .swrap{flex:1;min-width:0}
+.gsearch .swrap{width:100%}

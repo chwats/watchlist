@@ -173,6 +173,15 @@ function requireAuth(what) {
   if (!ed.open) ed.showModal();
   return false;
 }
+/* wraps a search box with an x that shows while it has text and clears it */
+function withClear(input, cls) {
+  const x = h("button", { class: "sclear", type: "button", "aria-label": "Clear search", title: "Clear", tabindex: "-1" }, strokeIcon(["M6 6l12 12", "M18 6L6 18"], "14"));
+  const sync = () => { x.hidden = !input.value; };
+  x.addEventListener("mousedown", e => e.preventDefault());
+  x.addEventListener("click", () => { input.value = ""; sync(); input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); });
+  input.addEventListener("input", sync); sync();
+  const w = h("div", { class: "swrap" + (cls ? " " + cls : "") }, input, x); w.sync = sync; return w;
+}
 /* search any movie by title (TMDB) and jump to its page */
 function globalSearch() {
   if (!TMDB_API_KEY) return null;
@@ -180,7 +189,7 @@ function globalSearch() {
   const list = h("ul", { class: "gsresults", id: "gs-list", role: "listbox", hidden: true });
   let timer, token = 0, items = [], active = -1;
   const close = () => { list.hidden = true; active = -1; input.setAttribute("aria-expanded", "false"); };
-  const go = it => { close(); input.value = ""; items = []; input.blur(); location.hash = "#m/" + it.id; };
+  const go = it => { close(); input.value = ""; items = []; input.blur(); input.dispatchEvent(new Event("input")); location.hash = "#m/" + it.id; };
   const mark = () => [...list.children].forEach((li, i) => li.classList.toggle("on", i === active));
   const draw = msg => {
     if (!items.length) { list.replaceChildren(h("li", { class: "gsmsg", text: msg || "No movies found." })); }
@@ -210,7 +219,7 @@ function globalSearch() {
   input.addEventListener("focus", () => { if (items.length && input.value.trim().length >= 2) { list.hidden = false; input.setAttribute("aria-expanded", "true"); } });
   input.addEventListener("blur", () => setTimeout(close, 120));
   el.gs = input;
-  return h("div", { class: "gsearch", role: "search" }, svgIcon("M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z", "16"), input, list);
+  return h("div", { class: "gsearch", role: "search" }, svgIcon("M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z", "16"), withClear(input), list);
 }
 document.addEventListener("keydown", e => {
   if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || !el.gs) return;
@@ -253,7 +262,7 @@ function build() {
       hideBox.replaceChildren(
         h("h3", { class: "svc-h", text: "Hide from movie cards" }),
         h("p", { class: "msg", text: "Tap a service you'll never use and it disappears from every movie card. Your own services always show." }),
-        h("div", { class: "hiderow" }, hui.q, hui.all),
+        h("div", { class: "hiderow" }, withClear(hui.q), hui.all),
         hui.chips,
         h("label", { class: "toggle", for: "only-mine-svc" }, hui.cb, "Show only my services (hide all others)"), hui.note);
     }
@@ -315,7 +324,7 @@ function build() {
         : h("button", { class: "btn primary", type: "button", onclick: signIn }, "Sign in with Google"))),
     h("div", { class: "navrow" }, el.nav, svcBtn),
     h("div", { class: "stack", id: "v-list" }, el.listBar,
-      h("div", { class: "controls" }, el.tabs, el.q, el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
+      h("div", { class: "controls" }, el.tabs, withClear(el.q, "grow"), el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
     el.home, el.disc, el.newv, el.prompt, el.detail,
     h("p", { class: "attr" }, "Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
