@@ -1066,7 +1066,7 @@ function renderListBar() {
   const cur = state.lists.find(l => l.id === prefs.list);
   const chip = (label, id, n) => h("button", { class: "chip", type: "button", "aria-pressed": String(prefs.list === id), onclick: () => { prefs.list = prefs.list === id ? "" : id; savePrefs(); update(); } }, label + " (" + n + ")");
   fill(el.listBar, h("span", { class: "lab", text: "Lists" }),
-    state.lists.map(l => chip(l.name, l.id, state.movies.filter(m => (m.lists || []).includes(l.id)).length)),
+    sortedLists().map(l => chip(l.name, l.id, state.movies.filter(m => (m.lists || []).includes(l.id)).length)),
     h("button", { class: "btn small", type: "button", onclick: () => openListDialog(null) }, "+ New list"),
     cur ? h("button", { class: "btn small", type: "button", onclick: () => openListDialog(cur) }, "Rename or delete") : null);
 }
