@@ -918,7 +918,7 @@ async function showDetail(ref) {
   el.detail.replaceChildren(backBtn(), h("p", { class: "msg", text: "Loading…" }));
   try {
     let d = detailCache.get(ref.tmdbId);
-    if (!d) { d = await tmdb("/movie/" + ref.tmdbId, { append_to_response: "credits,videos,watch/providers,release_dates,similar", language: "en-US" }); detailCache.set(ref.tmdbId, d); }
+    if (!d) { d = await tmdb("/movie/" + ref.tmdbId, { append_to_response: "credits,videos,watch/providers,release_dates,recommendations,similar", language: "en-US" }); detailCache.set(ref.tmdbId, d); }
     if (t !== detailToken) return;
     detailData = d; renderDetail(); syncLocalAvail(d);
   } catch (e) {
@@ -944,6 +944,17 @@ function provGroup(label, list) {
   if (!list || !list.length) return null;
   return h("div", { class: "avail" }, h("span", { class: "lab", text: label }),
     h("div", { class: "chips" }, [...new Set(list.map(p => canon(p.provider_name)))].filter(showSvc).map(n => h("span", { class: "chip" + (mineSet().has(n) ? " mine" : "") }, (mineSet().has(n) ? "✓ " : "") + n))));
+}
+/* TMDB's "similar" list only matches loosely on genre and keywords, so "recommendations" (viewer behaviour) come first, and films must share the main film's genres (animation stays animation) */
+function similarFilms(d) {
+  const mine = new Set((d.genres || []).map(g => g.id)), anim = mine.has(16), seen = new Set([d.id]), out = [];
+  for (const x of [...((d.recommendations && d.recommendations.results) || []), ...((d.similar && d.similar.results) || [])]) {
+    if (!x.poster_path || x.adult || seen.has(x.id)) continue; seen.add(x.id);
+    const g = x.genre_ids || [], shared = g.filter(id => mine.has(id)).length;
+    if (mine.size && (!shared || (anim && !g.includes(16)) || (!anim && g.includes(16) && !mine.has(16)))) continue;
+    out.push({ x, shared, rec: out.length });
+  }
+  return out.sort((p, q) => q.shared - p.shared || p.rec - q.rec).slice(0, 8).map(o => o.x);
 }
 function renderDetail() {
   const d = detailData, local = findLocal(detailRef), box = el.detail;
@@ -995,7 +1006,7 @@ function renderDetail() {
     ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
       : markBtn(false, () => { if (!requireAuth("log what you've watched")) return; ratingOpen = "t" + d.id; renderDetail(); }, isBusy));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(playIcon(), "Watch trailer")));
-  const similar = ((d.similar && d.similar.results) || []).filter(x => x.poster_path).slice(0, 8);
+  const similar = similarFilms(d);
   fill(box, backBtn(),
     d.backdrop_path ? h("img", { class: "dbanner", src: IMG + "w780" + d.backdrop_path, alt: "" }) : null,
     h("div", { class: "dhead" }, d.poster_path ? h("img", { class: "poster-img", src: IMG + "w342" + d.poster_path, alt: "" }) : poster({ title: d.title, year }),
@@ -1276,7 +1287,7 @@ async function openPop(a) {
   const t = ++pop.token; pop.anchor = a;
   let d = detailCache.get(id);
   if (!d) {
-    try { d = await tmdb("/movie/" + id, { append_to_response: "credits,videos,watch/providers,release_dates,similar", language: "en-US" }); detailCache.set(id, d); }
+    try { d = await tmdb("/movie/" + id, { append_to_response: "credits,videos,watch/providers,release_dates,recommendations,similar", language: "en-US" }); detailCache.set(id, d); }
     catch (e) { return; }
   }
   if (t !== pop.token || pop.anchor !== a || !a.isConnected) return;
