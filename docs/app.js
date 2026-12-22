@@ -793,7 +793,7 @@ function renderDisc() {
   if (disc.person) el.dPerson.replaceChildren(h("span", {}, (ROLES[disc.person.role]) + " ", h("b", { text: disc.person.name })), h("button", { class: "btn small", type: "button", onclick: () => { disc.person = null; runDiscover(true); } }, "← Back to browse"));
   const more0 = disc.page < disc.pages && disc.items.length;
   const shown = disc.items.filter(it => !(prefs.hideWatched && isWatched(it.id)) && !(prefs.hideSkipped && isSkipped(it.id))), hidden = disc.items.length - shown.length;
-  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? matchText(shown.length, more0) + (hidden ? " · " + hidden + " hidden" : "") : disc.started && !disc.loading ? (hidden ? "Every movie loaded so far is hidden by your filters." : "No movies match these filters.") : "");
+  el.dMsg.textContent = disc.error || (disc.loading && !shown.length ? "Loading…" : shown.length ? matchText(shown.length, more0) + (hidden ? " · " + hidden + " hidden out of the " + disc.items.length + " loaded so far" : "") : disc.started && !disc.loading ? (hidden ? "Every movie loaded so far is hidden by your filters." : "No movies match these filters.") : "");
   el.dGrid.replaceChildren(...shown.map(dcard));
   const more = disc.page < disc.pages && disc.items.length;
   el.dMore.hidden = !more; el.dMore.disabled = disc.loading; el.dMore.textContent = disc.loading ? "Loading…" : "Load more";
