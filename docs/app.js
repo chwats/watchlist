@@ -547,9 +547,9 @@ async function setSkip(tmdbId, on, after) {
   } catch (e) { toast("Couldn't save that. Try again."); }
   if (after) after();
 }
-const skipBtn = (tmdbId, local, done) => local && local.skip
-  ? h("button", { class: "btn small skipbtn on", type: "button", title: "You marked this as not interested. Click to undo.", onclick: () => { if (done) done(); setSkip(tmdbId, false, redrawBrowse); } }, eyeOff(), "Not interested")
-  : h("button", { class: "btn small skipbtn", type: "button", title: "Hide this film from Discover", onclick: () => { if (done) done(); setSkip(tmdbId, true, redrawBrowse); } }, eyeOff(), "Not interested");
+const skipBtn = (tmdbId, local, done, big) => local && local.skip
+  ? h("button", { class: "btn" + (big ? "" : " small") + " skipbtn on", type: "button", title: "You marked this as not interested. Click to undo.", onclick: () => { if (done) done(); setSkip(tmdbId, false, redrawBrowse); } }, eyeOff(), "Not interested")
+  : h("button", { class: "btn" + (big ? "" : " small") + " skipbtn", type: "button", title: "Hide this film from Discover", onclick: () => { if (done) done(); setSkip(tmdbId, true, redrawBrowse); } }, eyeOff(), "Not interested");
 const isWatched = tmdbId => state.movies.some(m => m.tmdbId === tmdbId && m.watched);
 async function markWatchedFromDiscover(it, rating) {
   if (!requireAuth("log what you've watched")) return;
@@ -1034,7 +1034,7 @@ function renderDetail() {
   else acts.append(
     ratingOpen === "t" + d.id ? h("span", { class: "seen-line" }, h("span", { text: "Rate it:" }), starPicker(0, i => detailWatched(d, i)), h("button", { class: "btn small", type: "button", onclick: () => detailWatched(d, 0) }, "Skip rating"))
       : markBtn(false, () => { if (!requireAuth("log what you've watched")) return; ratingOpen = "t" + d.id; renderDetail(); }, isBusy));
-  if (!(local && (local.wl || local.watched))) acts.append(skipBtn(d.id, local));
+  if (!(local && (local.wl || local.watched))) acts.append(skipBtn(d.id, local, null, true));
   if (trailer) acts.append(h("a", { class: "btn", href: "https://www.youtube.com/watch?v=" + trailer.key, target: "_blank", rel: "noopener", style: "text-decoration:none;display:inline-flex;align-items:center" }, withIcon0(playIcon(), "Watch trailer")));
   const similar = similarFilms(d);
   fill(box, backBtn(),
