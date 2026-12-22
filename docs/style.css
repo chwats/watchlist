@@ -288,4 +288,3 @@ button.chip.hidchip:disabled{opacity:.7;cursor:default}
 .discchecks{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
 .btn.skipbtn{display:inline-flex;align-items:center;gap:6px;color:var(--muted);background:transparent}
 .btn.skipbtn.on{color:var(--ink);border-color:var(--ink)}
-.card.skipped .poster-img{opacity:.45}
