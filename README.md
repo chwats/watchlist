@@ -36,3 +36,15 @@ Film data and posters: TMDB (not endorsed or certified by TMDB). Streaming avail
 The Discover page's "IMDb score" filter reads `docs/imdb-index.json`, a file of every movie with 1,000+ IMDb votes and its score. IMDb publishes these scores as free datasets for personal, non-commercial use. The GitHub Action "Update IMDb ratings file" rebuilds it every Monday and saves it to the repository. It reuses the `TMDB_API_KEY` secret.
 
 Run it once by hand to create the file: **Actions > Update IMDb ratings file > Run workflow**. The first run matches about 40,000 films to TMDB and takes roughly 30 to 60 minutes. Later runs only look up new films. Until the file exists, the filter falls back to slower film-by-film lookups through OMDb.
+
+## New on… page (every movie that just arrived on a service)
+
+The page lists any movie that arrived on a streaming service in the last 14 days, not only the ones on your watchlist.
+TMDB can't say when a movie was added to a service, so the list comes from [Watchmode](https://api.watchmode.com/) (free plan, non-commercial use, 2,500 requests a month).
+A daily GitHub job (`.github/workflows/new-on.yml`) makes one Watchmode request, adds posters from TMDB and saves `docs/new-on.json`.
+
+1. Create a free account at watchmode.com and copy your API key from the dashboard.
+2. In this repository open **Settings > Secrets and variables > Actions > New repository secret**, name it `WATCHMODE_API_KEY` and paste the key. Don't put the key in any file.
+3. Open **Actions > Update New on file > Run workflow** once. After that it runs by itself every day.
+
+Until the file exists, the page shows only the movies on your watchlist. The list is for the United States.

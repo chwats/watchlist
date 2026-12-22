@@ -510,15 +510,34 @@ function renderNewBadge() {
   const n = new Set([...newGroups().values()].flat().map(x => x.m.id)).size;
   b.textContent = n ? n : ""; b.style.marginLeft = n ? "4px" : "0";
 }
+/* every movie that just arrived on a service (Watchmode, collected daily into new-on.json), plus your own watchlist movies that the site spotted arriving */
+let newOnFile = null, newOnTried = false;
+async function loadNewOn() {
+  if (newOnTried) return; newOnTried = true;
+  try { const r = await fetch("new-on.json", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); newOnFile = Array.isArray(j.items) ? j.items : []; } } catch (e) {}
+  if (newOnFile && prefs.view === "new") renderNew();
+}
+const svcKey = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
+const svcName = n => { const c = canon(n); if (SERVICES.includes(c)) return c; return SERVICES.find(s => svcKey(s) === svcKey(c)) || c; };
 function renderNew() {
   if (!el.newv) return;
-  const groups = newGroups(), mine = mineSet();
+  loadNewOn();
+  const groups = newGroups(), mine = mineSet(), seenKeys = new Set();
+  for (const [sv, list] of groups) for (const x of list) seenKeys.add(sv + "|" + x.m.tmdbId);
+  const wide = !!newOnFile && state.region === "US"; // the Watchmode list is for the United States
+  if (wide) for (const o of newOnFile) {
+    const sv = svcName(o.s); if (isAddon(o.s) || !showSvc(sv) || seenKeys.has(sv + "|" + o.id) || (prefs.hideSkipped && isSkipped(o.id))) continue;
+    if (!groups.has(sv)) groups.set(sv, []);
+    groups.get(sv).push({ it: { id: o.id, title: o.t, poster_path: o.p ? "/" + o.p : "", release_date: o.y ? o.y + "-01-01" : "", original_language: o.l, genre_ids: [] }, d: o.d });
+  }
   const order = [...groups.entries()].sort((a, b) => (mine.has(b[0]) - mine.has(a[0])) || b[1].map(x => x.d).sort().pop().localeCompare(a[1].map(x => x.d).sort().pop()));
-  const intro = h("p", { class: "msg", text: "Movies on your list that turned up on a streaming service in the last " + NEW_DAYS + " days. Your list is re-checked every 3 days, so a movie can arrive a little before it shows here. Services you subscribe to come first." });
-  if (!order.length) { fill(el.newv, intro, h("div", { class: "empty" }, state.movies.length ? "Nothing new yet. When a movie on your list arrives on a service, it will show up here." : "Add movies to your list and I'll tell you when they arrive on a service.")); return; }
+  const intro = h("p", { class: "msg", text: wide
+    ? "Movies that arrived on a streaming service in the last " + NEW_DAYS + " days. Services you subscribe to come first."
+    : "Movies on your watchlist that turned up on a streaming service in the last " + NEW_DAYS + " days. Services you subscribe to come first." });
+  if (!order.length) { fill(el.newv, intro, h("div", { class: "empty" }, wide ? "Nothing new on your services right now." : "Nothing new yet. When a movie on your watchlist arrives on a service, it will show up here.")); return; }
   fill(el.newv, intro, order.map(([sv, items]) => h("section", { class: "stack" },
     h("h2", { class: "sec", text: "New on " + sv + " (" + items.length + ")" + (mine.has(sv) ? " · your service" : "") }),
-    h("div", { class: "grid" }, items.sort((a, b) => b.d.localeCompare(a.d)).map(({ m, d }) => h("div", { class: "stack", style: "gap:6px" }, card(m), h("small", { class: "meta", text: "Spotted " + fmtDate(d) })))))));
+    h("div", { class: "grid" }, items.sort((a, b) => b.d.localeCompare(a.d)).map(({ m, it, d }) => h("div", { class: "stack", style: "gap:6px" }, m ? card(m) : dcard(it), h("small", { class: "meta", text: "Added " + fmtDate(d) })))))));
 }
 
 /* ---------- automatic availability refresh ----------

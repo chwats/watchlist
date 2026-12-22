@@ -1,0 +1,39 @@
+name: Update New on file
+
+on:
+  schedule:
+    - cron: "27 8 * * *" # every day, early morning in New York
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write # saves the new file to the repository
+  pages: write # asks GitHub Pages to publish it right away
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the New on file
+        run: node scripts/build-new-on.mjs
+        env:
+          WATCHMODE_API_KEY: ${{ secrets.WATCHMODE_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add docs/new-on.json 2>/dev/null || true
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update New on file"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push && break
+            echo "Push failed, retrying ($i)"; sleep 5
+          done
+          gh api --method POST "/repos/${{ github.repository }}/pages/builds" || true
