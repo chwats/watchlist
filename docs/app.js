@@ -236,25 +236,36 @@ function build() {
     try { const p = await tmdb("/watch/providers/movie", { watch_region: state.region, language: "en-US" }); for (const x of p.results || []) if (!isAddon(x.provider_name)) names.add(canon(x.provider_name)); } catch (e) {}
     allProv.set(state.region, names); return names;
   }
+  /* the frame (search box, chip area, checkbox) is built once and only the chips are refilled, so the scroll position and typing focus stay put */
+  const hui = {};
   async function renderHide() {
     const base = await loadAllProv();
+    if (!hui.box) {
+      hui.q = h("input", { type: "search", placeholder: "Search services", "aria-label": "Search services", oninput: e => { hideQ = e.target.value; renderHide(); } });
+      hui.chips = h("div", { class: "chips hidechips" });
+      hui.cb = h("input", { type: "checkbox", id: "only-mine-svc", onchange: e => { state.onlyMineSvc = e.target.checked; saveHide(); } });
+      hui.note = h("small", { class: "meta" });
+      hui.box = true;
+      hideBox.replaceChildren(
+        h("h3", { class: "svc-h", text: "Hide from film cards" }),
+        h("p", { class: "msg", text: "Tap a service you'll never use and it disappears from every film card. Your own services always show." }),
+        hui.q, hui.chips,
+        h("label", { class: "toggle", for: "only-mine-svc" }, hui.cb, "Show only my services (hide all others)"), hui.note);
+    }
     const names = new Set([...base, ...state.movies.flatMap(m => m.services || []), ...(state.hidden || [])]);
     const list = [...names].filter(n => n && !mineSet().has(n)).sort((x, y) => x.localeCompare(y));
-    const q = hideQ.trim().toLowerCase(), only = !!state.onlyMineSvc;
-    const save = () => { update(); saveSettings({ hiddenServices: state.hidden, onlyMineSvc: !!state.onlyMineSvc }); renderHide(); };
+    const q = hideQ.trim().toLowerCase(), only = !!state.onlyMineSvc, top = hui.chips.scrollTop;
     const shown = list.filter(n => showSvc(n)).length;
-    hideBox.replaceChildren(
-      h("h3", { class: "svc-h", text: "Hide from film cards" }),
-      h("p", { class: "msg", text: "Tap a service you'll never use and it disappears from every film card. Your own services always show." }),
-      h("input", { type: "search", placeholder: "Search services", "aria-label": "Search services", value: hideQ, oninput: e => { hideQ = e.target.value; renderHide(); } }),
-      h("div", { class: "chips hidechips" }, list.filter(n => !q || n.toLowerCase().includes(q)).map(n => {
-        const isH = only || (state.hidden || []).includes(n);
-        return h("button", { class: "chip hidchip", type: "button", "aria-pressed": String(isH), disabled: only || null, text: n,
-          onclick: () => { state.hidden = isH ? state.hidden.filter(x => x !== n) : [...(state.hidden || []), n]; save(); } });
-      })),
-      h("label", { class: "toggle", for: "only-mine-svc" }, h("input", { type: "checkbox", id: "only-mine-svc", checked: only, onchange: e => { state.onlyMineSvc = e.target.checked; save(); } }), "Show only my services (hide all others)"),
-      h("small", { class: "meta", text: only ? "Only your own services show on cards." : shown + " of " + list.length + " other services shown on cards" }));
+    hui.cb.checked = only;
+    hui.chips.replaceChildren(...list.filter(n => !q || n.toLowerCase().includes(q)).map(n => {
+      const isH = only || (state.hidden || []).includes(n);
+      return h("button", { class: "chip hidchip", type: "button", "aria-pressed": String(isH), disabled: only || null, text: n,
+        onclick: () => { state.hidden = isH ? state.hidden.filter(x => x !== n) : [...(state.hidden || []), n]; saveHide(); } });
+    }));
+    hui.chips.scrollTop = top;
+    hui.note.textContent = only ? "Only your own services show on cards." : shown + " of " + list.length + " other services shown on cards";
   }
+  const saveHide = () => { update(); saveSettings({ hiddenServices: state.hidden, onlyMineSvc: !!state.onlyMineSvc }); renderHide(); };
   const svcBody = h("div", { class: "svc-body" },
     h("p", { text: "Pick the services you pay for. Films on them get a green mark, and you can filter the list to just those." }), el.chips,
     h("div", { class: "field", style: "max-width:240px" }, h("label", { for: "region", text: "Country for availability" }), el.region), hideBox);
