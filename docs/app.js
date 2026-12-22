@@ -335,7 +335,7 @@ function build() {
       el.list),
     el.home, el.disc, el.newv, el.prompt, el.detail,
     h("p", { class: "attr" }, "Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by ",
-      h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". Critic and audience scores from the OMDb API.")));
+      h("a", { href: "https://www.justwatch.com", target: "_blank", rel: "noopener", text: "JustWatch" }), ". New-on dates from ", h("a", { href: "https://api.watchmode.com", target: "_blank", rel: "noopener", text: "Watchmode" }), ". Critic and audience scores from the OMDb API.")));
   prefs.view = "home"; update(); route();
 }
 const scoped = () => prefs.list ? state.movies.filter(m => (m.lists || []).includes(prefs.list)) : state.movies;
