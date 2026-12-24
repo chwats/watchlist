@@ -27,6 +27,14 @@ async function getJson(url, headers) {
   throw new Error("Rate limited: " + url.split("?")[0]);
 }
 
+// 0. which services are subscription, free (ad-supported), buy/rent or TV-channel apps, for the My services popup (one more request)
+try {
+  const src = await getJson(`${WM}/sources/?regions=US`, { "X-API-Key": WKEY });
+  const types = {};
+  for (const s of (Array.isArray(src) ? src : (src.sources || []))) if (s && s.name && s.type) types[s.name] = s.type;
+  if (Object.keys(types).length) { fs.writeFileSync(process.env.TYPES_OUT || "docs/service-types.json", JSON.stringify({ v: 1, built: today, types }) + "\n"); console.log("Service types:", Object.keys(types).length); }
+} catch (e) { console.log("Could not get the service types:", e.message); }
+
 // 1. releases on streaming sources in the window (one request, up to 250 titles)
 const rel = await getJson(`${WM}/releases/?start_date=${from}&end_date=${today}&limit=250`, { "X-API-Key": WKEY });
 const list = Array.isArray(rel) ? rel : (rel.releases || []);

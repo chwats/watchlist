@@ -234,7 +234,16 @@ function build() {
   el.chips = h("div", { class: "chips", hidden: true }); // kept so older code paths still find it
   el.region = h("select", { id: "region", "aria-label": "Country", style: "width:auto", onchange: e => { saveSettings({ region: e.target.value }).then(() => renderSvc()); } }, REGIONS.map(r => h("option", { value: r[0], text: r[1] })));
   /* ---- My streaming services dialog: country, then one list where tapping a service marks it as yours or hides it ---- */
-  let svcQ = "", svcMode = "sub";
+  let svcQ = "", svcMode = "sub", svcTypes = null;
+  /* paid or free: Watchmode's list (saved daily in service-types.json) when available, otherwise a guess from the name */
+  const FREE_RE = /\b(free|ads?|tubi|pluto|plex|freevee|roku channel|crackle|kanopy|hoopla|xumo|cineverse|fawesome|filmrise|vudu free|tv plus)\b/i;
+  async function loadSvcTypes() {
+    if (svcTypes) return svcTypes;
+    svcTypes = {};
+    try { const r = await fetch("service-types.json", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); for (const [n, t] of Object.entries(j.types || {})) svcTypes[svcKey(canon(n))] = t; } } catch (e) {}
+    return svcTypes;
+  }
+  const svcKind = n => { const t = svcTypes && svcTypes[svcKey(n)]; if (t === "free" || t === "sub" || t === "purchase" || t === "tve") return t; return FREE_RE.test(n) ? "free" : "sub"; };
   const allProv = new Map(), sv = {};
   async function loadAllProv() {
     if (allProv.has(state.region)) return allProv.get(state.region);
@@ -244,7 +253,7 @@ function build() {
   }
   const saveSvc = () => { update(); saveSettings({ myServices: state.myServices, hiddenServices: state.hidden, onlyMineSvc: !!state.onlyMineSvc }); renderSvc(); };
   async function renderSvc() {
-    const base = await loadAllProv();
+    const base = await loadAllProv(); await loadSvcTypes();
     if (!sv.box) {
       sv.q = h("input", { type: "search", placeholder: "Search all services", "aria-label": "Search all services", oninput: e => { svcQ = e.target.value; renderSvc(); } });
       sv.subBtn = h("button", { type: "button", onclick: () => { svcMode = "sub"; renderSvc(); } }, "I subscribe to");
@@ -285,7 +294,11 @@ function build() {
     const sect = (t, list) => { const l = list.filter(match); if (l.length) secs.push(h("h3", { class: "svc-h", text: t }), h("div", { class: "chips" }, l.map(chip))); };
     sect("Popular services", SERVICES);
     sect("Your other services", state.myServices.filter(n => !SERVICES.includes(n)).sort((x, y) => x.localeCompare(y)));
-    sect("All other services", rest.filter(n => !mine.has(n)));
+    const others = rest.filter(n => !mine.has(n));
+    sect("Subscription services", others.filter(n => svcKind(n) === "sub"));
+    sect("Free services (with ads)", others.filter(n => svcKind(n) === "free"));
+    sect("Buy or rent", others.filter(n => svcKind(n) === "purchase"));
+    sect("TV channel apps", others.filter(n => svcKind(n) === "tve"));
     sv.body.replaceChildren(...(secs.length ? secs : [h("p", { class: "msg", text: "No services match." })])); sv.body.scrollTop = top;
     sv.vis = [...SERVICES, ...rest].filter(n => match(n) && !mine.has(n));
     sv.all.textContent = sv.vis.length && sv.vis.every(n => hid.has(n)) ? "Unhide all" : "Hide all"; sv.all.disabled = only || !sv.vis.length || null;
