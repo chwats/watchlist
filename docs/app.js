@@ -3,9 +3,9 @@ import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signO
 import { getFirestore, collection, doc, onSnapshot, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, TMDB_API_KEY, OMDB_API_KEY } from "./config.js";
 
-const SERVICES = ["Netflix", "HBO Max", "Prime Video", "Disney+", "Hulu", "Apple TV+", "Paramount+", "Peacock", "Criterion Channel", "MUBI", "Tubi", "YouTube"];
+const SERVICES = ["Netflix", "Prime Video", "Hulu", "HBO Max", "Paramount+", "Disney+", "Peacock", "Apple TV+", "AMC+", "Starz", "YouTube"];
 const ALIASES = { "Max": "HBO Max", "HBO Max": "HBO Max", "Disney Plus": "Disney+", "Apple TV Plus": "Apple TV+", "Apple TV": "Apple TV+",
-  "Paramount Plus": "Paramount+", "Peacock Premium": "Peacock", "Peacock Premium Plus": "Peacock", "Tubi TV": "Tubi", "YouTube Free": "YouTube", "YouTube Premium": "YouTube", "The Criterion Channel": "Criterion Channel" };
+  "Paramount Plus": "Paramount+", "Peacock Premium": "Peacock", "Peacock Premium Plus": "Peacock", "Tubi TV": "Tubi", "YouTube Free": "YouTube", "YouTube Premium": "YouTube", "The Criterion Channel": "Criterion Channel", "STARZ": "Starz", "AMC Plus": "AMC+" };
 const REGIONS = [["US", "United States"], ["CA", "Canada"], ["GB", "United Kingdom"], ["AU", "Australia"], ["DE", "Germany"], ["FR", "France"], ["IN", "India"], ["JP", "Japan"]];
 const IMG = "https://image.tmdb.org/t/p/";
 
@@ -671,7 +671,7 @@ async function loadGenres() {
 }
 /* TMDB provider ids, used if the live list can't be loaded */
 const FALLBACK_IDS = { "Netflix": [8], "Prime Video": [9], "Disney+": [337], "Hulu": [15], "HBO Max": [1899, 384], "Apple TV+": [350], "Paramount+": [531],
-  "Peacock": [386, 387], "Criterion Channel": [258], "MUBI": [11], "Tubi": [73], "YouTube": [235] };
+  "Peacock": [386, 387], "AMC+": [526], "Starz": [43], "Criterion Channel": [258], "MUBI": [11], "Tubi": [73], "YouTube": [235] };
 async function loadProviders() {
   if (disc.providers && disc.providerRegion === state.region && Object.keys(disc.providers).length) return;
   const map = {};
