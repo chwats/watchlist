@@ -411,7 +411,7 @@ function card(m) {
   if (m.wl) actions.append(
     h("button", { class: "btn small", type: "button", onclick: async () => {
       if (confirmId === m.id) { confirmId = null; try { await removeFromWl(m); } catch (e) { toast("Couldn't remove it."); } }
-      else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, confirmId === m.id ? "Confirm remove" : "Remove"));
+      else { confirmId = m.id; update(); setTimeout(() => { if (confirmId === m.id) { confirmId = null; update(); } }, 3500); } } }, strokeIcon(["M6 6l12 12", "M18 6L6 18"], "14"), confirmId === m.id ? "Confirm remove" : "Remove"));
   return h("article", { class: "card", "data-tmdb": m.tmdbId || null }, h("a", { href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, class: "plink", "aria-label": "Open " + m.title, tabindex: "-1" }, poster(m)),
     h("div", { class: "info" },
       h("div", {}, h("h3", {}, h("a", { class: "tlink", href: m.tmdbId ? "#m/" + m.tmdbId : "#l/" + m.id, text: m.title })), h("div", { class: "meta", text: meta }), newTagRow(m)),

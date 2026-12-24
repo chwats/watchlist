@@ -325,3 +325,5 @@ button.chip.svcchip:disabled{cursor:default;opacity:.75}
 .svc-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px}
 .btn.svcreset{height:36px;min-height:0;padding:0 14px;color:var(--bad);border-color:var(--bad);background:transparent;display:block;margin-bottom:4px}
 @media (max-width:560px){#editor.svcmodal{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}.svcdlg{max-height:100dvh;height:100%}}
+button.pill.onlist{border-radius:8px}
+.card .actions .btn.small{display:inline-flex;align-items:center;gap:6px}
