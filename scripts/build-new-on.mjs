@@ -43,8 +43,26 @@ const fresh = list.filter(r => r && r.tmdb_id && (r.tmdb_type === "movie" || r.t
 console.log("Releases returned:", list.length, "| movies in the window:", fresh.length);
 
 // 2. keep earlier entries that are still inside the window
-let old = [];
-try { old = JSON.parse(fs.readFileSync(OUT, "utf8")).items || []; } catch (e) {}
+let old = [], rejectedOld = []; // an older file without "rejected" was never checked against the US, so it is rebuilt
+try { const prev = JSON.parse(fs.readFileSync(OUT, "utf8")); old = prev.rejected ? (prev.items || []) : []; rejectedOld = prev.rejected || []; } catch (e) {}
+const rejected = new Map(rejectedOld.map(k => [k, 1]));
+const known = new Set(old.map(o => o.id + "|" + o.s));
+
+// 2b. the releases feed covers every country, so each new arrival is checked against the United States (1 request per new title)
+const confirmed = [];
+for (const r of fresh) {
+  const key = r.tmdb_id + "|" + r.source_name;
+  if (known.has(key)) { confirmed.push(r); continue; }
+  const rk = key + "|" + r.source_release_date;
+  if (rejected.has(rk)) continue;
+  try {
+    const src = await getJson(`${WM}/title/${r.id}/sources/?regions=US`, { "X-API-Key": WKEY });
+    const rows = Array.isArray(src) ? src : (src.sources || []);
+    const ok = rows.some(s => s.source_id === r.source_id && (!s.region || s.region === "US") && s.type !== "buy" && s.type !== "rent" && s.type !== "purchase");
+    if (ok) confirmed.push(r); else { rejected.set(rk, 1); console.log("Not in the US:", r.title, "on", r.source_name); }
+  } catch (e) { console.log("Could not confirm", r.title, e.message); confirmed.push(r); } // can't check: keep it
+}
+fresh.length = 0; fresh.push(...confirmed);
 const details = new Map(old.map(o => [o.id, { t: o.t, p: o.p, y: o.y, l: o.l }]));
 
 // 3. TMDB details for titles we haven't seen
@@ -67,6 +85,7 @@ for (const r of fresh) {
   items.set(r.tmdb_id + "|" + r.source_name, { id: r.tmdb_id, t: d.t, p: d.p, y: d.y, l: d.l, s: r.source_name, d: r.source_release_date });
 }
 const out = [...items.values()].sort((a, b) => b.d.localeCompare(a.d) || a.t.localeCompare(b.t));
-const body = JSON.stringify({ v: 1, built: today, days: DAYS, items: out.length ? "__ITEMS__" : [] }).replace('"__ITEMS__"', "[\n" + out.map(o => JSON.stringify(o)).join(",\n") + "\n]");
+const rej = [...rejected.keys()].filter(k => k.split("|").pop() >= from);
+const body = JSON.stringify({ v: 1, built: today, days: DAYS, rejected: rej, items: out.length ? "__ITEMS__" : [] }).replace('"__ITEMS__"', "[\n" + out.map(o => JSON.stringify(o)).join(",\n") + "\n]");
 fs.writeFileSync(OUT, body + "\n");
 console.log("Wrote", out.length, "entries to", OUT);
