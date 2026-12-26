@@ -1,4 +1,4 @@
-{"v":1,"built":"2026-12-25","days":14,"rejected":["1645842|PBS|2026-12-13","1822888|FOX|2026-12-14","1677568|Netflix|2026-12-16","1881457|Paramount Plus|2026-12-17","1837248|Netflix|2026-12-24","1313587|Netflix|2026-12-24","1395907|Netflix|2026-12-24"],"items":[
+{"v":1,"built":"2026-12-26","days":14,"rejected":["1645842|PBS|2026-12-13","1822888|FOX|2026-12-14","1677568|Netflix|2026-12-16","1881457|Paramount Plus|2026-12-17","1837248|Netflix|2026-12-24","1313587|Netflix|2026-12-24","1395907|Netflix|2026-12-24","1843733|Netflix|2026-12-26"],"items":[
 {"id":1579433,"t":"Mission: Cross 2","p":"4Yfg0RyYgGft8BdQE9npHmZb9c0.jpg","y":2026,"l":"ko","s":"Netflix","d":"2026-12-25"},
 {"id":1517753,"t":"Split Rock","p":"4U0lQycHLq6jQskj0aZngV57wiY.jpg","y":2026,"l":"en","s":"Shudder","d":"2026-12-25"},
 {"id":1457866,"t":"THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH","p":"thX8Rs7nfgmPHfCgjoFuRovy49l.jpg","y":2026,"l":"en","s":"Netflix","d":"2026-12-23"},
@@ -17,11 +17,5 @@
 {"id":1559982,"t":"Give Me Some Sugah","p":"vMKcxhnR9ZLpJZLADFsFA7D6TP8.jpg","y":2026,"l":"en","s":"Netflix","d":"2026-12-16"},
 {"id":1760714,"t":"The Faithful Gathering","p":"2CBuuC4fjo29RoOzW3yZLQ3hmZP.jpg","y":2026,"l":"pt","s":"Netflix","d":"2026-12-16"},
 {"id":1620662,"t":"The Champs","p":"dD3xCuVLUOTF1vy1PvZK3AsgZIX.jpg","y":2026,"l":"it","s":"Netflix","d":"2026-12-15"},
-{"id":1812061,"t":"True to the Game: Quadir's Redemption","p":"fKJcYjSWRZUgPhkgO5Tx5qwKJr2.jpg","y":2026,"l":"en","s":"Paramount Plus","d":"2026-12-15"},
-{"id":1515392,"t":"Bad Day","p":"73tLeWhmuXxpLvAIkhvy94h5HQ.jpg","y":2026,"l":"en","s":"Netflix","d":"2026-12-11"},
-{"id":947502,"t":"In Waves","p":"MdVv2ZgNk6f9g6oU4o2wpZvROV.jpg","y":2026,"l":"fr","s":"Netflix","d":"2026-12-11"},
-{"id":1158642,"t":"Jean-Michel Basquiat","p":"cajYwxP5Fj4v5fFL3Jr7EqUcLdG.jpg","y":2026,"l":"en","s":"Netflix","d":"2026-12-11"},
-{"id":1623160,"t":"Proxies","p":"3WZXLIvgxsz2S9DcGEgsg4mYa5l.jpg","y":2026,"l":"es","s":"Netflix","d":"2026-12-11"},
-{"id":1015887,"t":"Red Snow","p":"xe43Kvbi10VSMeOgqblZfldTqA7.jpg","y":2026,"l":"fi","s":"Shudder","d":"2026-12-11"},
-{"id":1842604,"t":"the eternal sunshine diaries: the making of the tour","p":"1axfahrNnrMKjDRzhPFPFwPlorv.jpg","y":2026,"l":"en","s":"Peacock","d":"2026-12-11"}
+{"id":1812061,"t":"True to the Game: Quadir's Redemption","p":"fKJcYjSWRZUgPhkgO5Tx5qwKJr2.jpg","y":2026,"l":"en","s":"Paramount Plus","d":"2026-12-15"}
 ]}
