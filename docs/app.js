@@ -326,6 +326,7 @@ function build() {
   el.listBar = h("div", { class: "listbar" });
   el.nav = h("nav", { class: "mainnav", "aria-label": "Main" },
     [["home", "Home"], ["list", "Watchlist"], ["disc", "Discover"], ["new", "New on…"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { history.pushState(null, "", location.pathname + location.search + (VIEW_HASH[k] || "")); if (k === "disc") openDiscover({}); else setView(k); } }, svgIcon(NAV_ICONS[k], "18"), h("span", { text: l }), k === "new" ? h("span", { class: "n" }) : null)));
+  const tonBtn = h("button", { class: "btn small svcbtn", type: "button", onclick: openTonight, title: "Pick something from your watchlist to watch now" }, svgIcon("M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z", "15"), "Watch tonight");
   const svcBtn = h("button", { class: "btn small svcbtn", type: "button", onclick: openServices, title: "Choose your streaming services and country" }, svgIcon("M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18z", "15"), "My services");
   el.disc = discoverView();
   el.newv = h("div", { class: "stack", hidden: true });
@@ -342,7 +343,7 @@ function build() {
         h("span", { class: "acct", text: user && (user.email || user.displayName) || "" }),
         h("button", { class: "btn small", type: "button", onclick: () => signOut(auth) }, "Sign out")]
         : h("button", { class: "btn primary", type: "button", onclick: signIn }, "Sign in with Google"))),
-    h("div", { class: "navrow" }, el.nav, svcBtn),
+    h("div", { class: "navrow" }, el.nav, h("div", { class: "navtools" }, tonBtn, svcBtn)),
     h("div", { class: "stack", id: "v-list" }, el.listBar,
       h("div", { class: "controls" }, el.tabs, withClear(el.q, "grow"), el.sort, h("label", { class: "toggle", for: "mine" }, el.mine, "Only on my services")),
       el.list),
@@ -1162,6 +1163,76 @@ function openListDialog(list) {
     h("div", { class: "row", style: "justify-content:space-between" }, del || h("span"), h("span", { class: "row" },
       h("button", { class: "btn", type: "button", onclick: () => ed.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, list ? "Save" : "Create list")))));
   ed.showModal(); name.focus();
+}
+/* ---------- Watch tonight: picks from your watchlist that stream on your services right now ---------- */
+const RATINGS = [["G", "G"], ["PG", "PG"], ["PG-13", "PG-13"], ["R", "R"], ["NR", "Not rated"]];
+const ratingKey = c => { c = (c || "").toUpperCase().trim(); return ["G", "PG", "PG-13", "R"].includes(c) ? c : "NR"; };
+function openTonight() {
+  const ed = $("#editor"); ed.replaceChildren();
+  const f = { len: +(prefs.tonLen || 0), rt: Array.isArray(prefs.tonRt) ? prefs.tonRt.slice() : [], genre: prefs.tonGenre || "" };
+  let off = 0, certBusy = false;
+  const save = () => { prefs.tonLen = f.len; prefs.tonRt = f.rt; prefs.tonGenre = f.genre; savePrefs(); };
+  const mine = mineSet();
+  const base = () => state.movies.filter(m => m.wl && !m.watched && !m.skip && (m.services || []).some(s => mine.has(canon(s))));
+  const lenSeg = h("div", { class: "tabs", role: "group", "aria-label": "Length" });
+  const rtBox = h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" });
+  const genreSel = h("select", { id: "ton-genre", "aria-label": "Genre", style: "width:auto", onchange: e => { f.genre = e.target.value; off = 0; save(); draw(); } });
+  const info = h("p", { class: "msg", "aria-live": "polite", style: "margin:4px 0" }), list = h("div", { class: "tonlist" });
+  const pool = () => base().filter(m => (!f.len || (m.runtime || 0) && m.runtime <= f.len) && (!f.rt.length || f.rt.includes(ratingKey(m.cert))) && (!f.genre || (m.genres || []).includes(f.genre)));
+  const trailers = new Map();
+  const trailerBtn = m => {
+    const a = h("a", { class: "btn small", href: "#", target: "_blank", rel: "noopener", hidden: true }, withIcon0(playIcon(), "Trailer"));
+    const show = k => { if (k) { a.href = "https://www.youtube.com/watch?v=" + k; a.hidden = false; } };
+    if (trailers.has(m.tmdbId)) show(trailers.get(m.tmdbId));
+    else if (m.tmdbId) enqueue(() => tmdb("/movie/" + m.tmdbId + "/videos")).then(d => {
+      const v = d && (d.results || []).find(x => x.site === "YouTube" && x.type === "Trailer" && /^[\w-]{6,20}$/.test(x.key));
+      trailers.set(m.tmdbId, v ? v.key : ""); show(v && v.key);
+    });
+    return a;
+  };
+  const card = m => h("div", { class: "toncard" },
+    m.posterPath ? h("img", { class: "tonposter", src: IMG + "w185" + m.posterPath, alt: "", loading: "lazy" }) : h("div", { class: "tonposter" }),
+    h("div", { class: "toninfo" },
+      h("a", { class: "tontitle", href: "#m/" + m.tmdbId, onclick: () => ed.close() }, m.title),
+      h("div", { class: "meta", text: [m.year || null, m.cert || null, fmtRun(m.runtime) || null].filter(Boolean).join(" · ") }),
+      h("div", { class: "chips" }, [...new Set((m.services || []).map(canon))].filter(s => mine.has(s)).map(s => h("span", { class: "chip mine" }, "✓ " + s)), (m.genres || []).map(g => h("span", { class: "chip" }, g)))),
+    h("div", { class: "tonacts" }, trailerBtn(m), h("a", { class: "btn small", href: "#m/" + m.tmdbId, onclick: () => ed.close() }, "Open")));
+  function draw() {
+    fill(lenSeg, [[90, "90 mins or less"], [120, "2 hours or less"], [0, "Any length"]].map(([v, l]) => h("button", { type: "button", "aria-pressed": String(f.len === v), onclick: () => { f.len = v; off = 0; save(); draw(); } }, l)));
+    fill(rtBox, RATINGS.map(([v, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(f.rt.includes(v)), onclick: () => { f.rt = f.rt.includes(v) ? f.rt.filter(x => x !== v) : [...f.rt, v]; off = 0; save(); draw(); } }, l)));
+    const gs = [...new Set(base().flatMap(m => m.genres || []))].sort();
+    if (f.genre && !gs.includes(f.genre)) f.genre = "";
+    fill(genreSel, [h("option", { value: "", text: "Any genre" }), ...gs.map(g => h("option", { value: g, text: g }))]); genreSel.value = f.genre;
+    const all = base(), p = pool(), n = Math.min(5, p.length);
+    if (!state.myServices.length) { info.textContent = "Choose your streaming services under My services first. Picks come from your watchlist movies that stream on them."; fill(list); return; }
+    if (!all.length) { info.textContent = "None of the movies on your watchlist are streaming on your services right now."; fill(list); return; }
+    const missing = f.rt.length && all.some(m => m.cert === undefined);
+    info.textContent = !p.length ? (missing ? "Checking age ratings…" : "Nothing on your watchlist fits. Try a longer length or fewer filters.") : p.length + (p.length === 1 ? " match. Showing " : " matches. Showing ") + n + ".";
+    fill(list, Array.from({ length: n }, (_, k) => card(p[(off + k) % p.length])));
+    if (missing) loadCerts(all);
+  }
+  /* age ratings are not saved with older movies yet, so fetch the missing ones once and keep them */
+  async function loadCerts(all) {
+    if (certBusy) return; certBusy = true;
+    for (const m of all.filter(x => x.cert === undefined).slice(0, 40)) {
+      if (!ed.open) break;
+      const d = await enqueue(() => tmdb("/movie/" + m.tmdbId, { append_to_response: "release_dates" }));
+      if (d) { m.cert = certification(d); patchMovie(m.id, { cert: m.cert }); }
+    }
+    certBusy = false; if (ed.open) draw();
+  }
+  draw();
+  ed.append(h("div", { class: "tondlg" },
+    h("div", { class: "svc-head" }, h("h2", { text: "Watch tonight" }), h("button", { class: "btn svcx", type: "button", "aria-label": "Close", onclick: () => ed.close() }, "✕")),
+    h("div", { class: "field" }, h("label", { text: "Length" }), lenSeg),
+    h("div", { class: "field" }, h("label", { text: "Age rating (choose any)" }), rtBox),
+    h("div", { class: "field" }, h("label", { for: "ton-genre", text: "Genre" }), genreSel),
+    info, list,
+    h("div", { class: "row", style: "justify-content:space-between;align-items:center" },
+      h("button", { class: "btn", type: "button", onclick: () => { off += 5; draw(); } }, "Shuffle"),
+      h("span", { class: "msg", style: "font-size:.8rem", text: "Only movies on your watchlist that stream on your services now" }))));
+  ed.classList.add("svcmodal"); ed.addEventListener("close", () => ed.classList.remove("svcmodal"), { once: true });
+  ed.showModal();
 }
 const sortedLists = () => state.lists.slice().sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base" }));
 function openListPicker(o) {
