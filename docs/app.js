@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, TMDB_API_KEY, OMDB_API_KEY } from "./config.js";
 
@@ -157,11 +157,11 @@ function showGate(msg) {
     h("h1", {}, h("span", { class: "brand" }, h("img", { src: "favicon.svg", alt: "", width: "40", height: "40" }), h("span", { text: "Movie Watchlist" }))),
     h("p", { class: "sub", text: msg || "Keep a list of movies you want to see, check where they stream, and log what you watched." }),
     configured ? h("button", { class: "btn primary", type: "button", onclick: async () => {
-      try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
+      try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code === "auth/popup-blocked") { signInWithRedirect(auth, new GoogleAuthProvider()); return; } if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
     } }, "Sign in with Google") : h("p", { class: "msg", text: "Firebase isn't configured yet. Add your project's settings to config.js, as the README explains." })));
 }
 const signIn = async () => {
-  try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { if (e.code === "auth/popup-blocked") { signInWithRedirect(auth, new GoogleAuthProvider()); return; } if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("Sign-in failed. " + (e.code || "")); }
 };
 function requireAuth(what) {
   if (uid) return true;

@@ -48,3 +48,11 @@ A daily GitHub job (`.github/workflows/new-on.yml`) makes one Watchmode request,
 3. Open **Actions > Update New on file > Run workflow** once. After that it runs by itself every day.
 
 Until the file exists, the page shows only the movies on your watchlist. The list is for the United States.
+
+## Install on your phone
+
+The site is an installable app (a PWA). Open https://chwats.github.io/watchlist/ on your phone, then:
+- **iPhone (Safari):** Share button, then **Add to Home Screen**.
+- **Android (Chrome):** menu, then **Install app** (or **Add to Home screen**).
+
+It opens full screen with its own icon. It always loads the newest version when you're online and falls back to the last copy when you're not (your movies still need a connection to load).
